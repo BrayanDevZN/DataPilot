@@ -181,7 +181,12 @@ class Response:
             raise ResponseError("get a response", "the prompt must be text or a list of messages")
 
         try:
-            answer = await (await self._ready()).ainvoke(messages)
+            runnable = await self._ready()
+            if self.local:
+                # HuggingFacePipeline has no async generation: run the sync call in a thread
+                answer = await asyncio.to_thread(runnable.invoke, messages)
+            else:
+                answer = await runnable.ainvoke(messages)
         except ResponseError:
             raise
         except Exception as error:
