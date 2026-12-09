@@ -1,3 +1,4 @@
+accelerate
 aiosqlite==0.22.1
 amqp==5.4.2
 annotated-doc==0.0.7
@@ -38,6 +39,7 @@ jsonpatch==1.48
 jsonpointer==3.12
 kombu==5.7.0
 langchain==1.5.3
+langchain-huggingface
 langchain-core==1.9.2
 langchain-openai==1.8.8
 langchain-protocol==0.0.22
@@ -80,8 +82,10 @@ sqlglot==29.0.1
 starlette==1.10.0
 tenacity==9.2.1
 tiktoken==0.14.0
+torch
 tqdm==4.70.1
 truststore==0.10.5
+transformers
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 tzlocal==5.4.5

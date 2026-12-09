@@ -156,7 +156,7 @@ class ResponseTests(FakeModelCase):
                 with self.assertRaises(ResponseError) as context:
                     await Response().response("oi")
 
-        self.assertIn("requirements-local", str(context.exception))
+        self.assertIn("requirements.txt", str(context.exception))
 
     async def test_text_prompt(self) -> None:
         self.say("Paris")

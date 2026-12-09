@@ -2,7 +2,7 @@
 
 Runs the model inside the test process (no base url): the weights are downloaded from Hugging Face
 the first time and loaded once, then shared by every agent. Needs the libraries of
-`requirements-local.txt` (torch, transformers, langchain-huggingface); a small model on CPU is slow.
+`requirements.txt` (torch, transformers, langchain-huggingface); a small model on CPU is slow.
 
 A test fails only on a real error (an exception, a server that cannot be reached, a context
 that was not saved). What the model says or does is never asserted: a small model that answers
@@ -64,7 +64,7 @@ def setUpModule() -> None:
         import torch  # noqa: F401
         import transformers  # noqa: F401
     except ImportError as error:
-        raise RuntimeError("Install the local model libraries: pip install -r requirements-local.txt") from error
+        raise RuntimeError("Install the local model libraries: pip install -r requirements.txt") from error
 
 
 def note(message: str) -> None:

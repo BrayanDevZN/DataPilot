@@ -1,7 +1,7 @@
 """Talks to a chat model through LangChain.
 
 With a base_url it uses an OpenAI-compatible server (Qwen by default). Without one the model
-runs inside this process with Hugging Face transformers (`requirements-local.txt`)."""
+runs inside this process with Hugging Face transformers (`requirements.txt`)."""
 
 import asyncio
 import threading
@@ -90,7 +90,7 @@ class Response:
         except ImportError as error:
             logger.error("Local model libraries are not installed")
             raise ResponseError(
-                "load the local model", "install the libraries with: pip install -r requirements-local.txt"
+                "load the local model", "install the libraries with: pip install -r requirements.txt"
             ) from error
         try:
             from transformers import pipeline as make_pipeline

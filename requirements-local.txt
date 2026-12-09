@@ -1,6 +1,0 @@
-# Optional: runs the model inside the server when BASE_URL is empty (no LM Studio / API).
-# Heavy (several GB with torch and the model weights); not used by the Docker image or the CI.
-transformers
-torch
-accelerate
-langchain-huggingface
