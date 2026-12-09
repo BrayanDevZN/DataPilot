@@ -30,7 +30,7 @@ from .dashboards import DashboardCreate, DashboardUpdate
 from .data_sources import DataSourceUpdate
 from .messages import MessageCreate, MessageUpdate
 from .sender import ChangePasswordEmailRequest, CreateAccountEmailRequest, SenderResponse
-from .users import UserCreate, UserResponse, UserUpdate
+from .users import PasswordReset, ResetResponse, UserCreate, UserPublic, UserResponse, UserUpdate
 
 __all__ = [
     "AgentHistoryMessage", "AgentTextResponse", "AnalysisAgentRequest", "ChatAgentRequest",
@@ -48,5 +48,5 @@ __all__ = [
     "DashboardCreate", "DashboardUpdate", "DataSourceUpdate",
     "MessageCreate", "MessageUpdate",
     "ChangePasswordEmailRequest", "CreateAccountEmailRequest", "SenderResponse",
-    "UserCreate", "UserResponse", "UserUpdate",
+    "PasswordReset", "ResetResponse", "UserCreate", "UserPublic", "UserResponse", "UserUpdate",
 ]

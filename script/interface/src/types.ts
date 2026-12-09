@@ -1,0 +1,153 @@
+/** Shapes returned by the backend (script/backend/schema and the database models). Dates arrive as ISO strings. */
+
+export type Gender = "MASCULINO" | "FEMININO" | "PREFIRO NÃO DIZER";
+
+export interface User {
+  user_id: number;
+  public_id: string;
+  name: string;
+  username: string;
+  email: string;
+  role: string;
+  status: boolean;
+  auth2: boolean;
+  age: number;
+  gender: string;
+  profile_image: string | null;
+  created_at: string;
+}
+
+export interface LoginResponse {
+  authenticated: boolean;
+  auth2_required: boolean;
+  message: string | null;
+  access_expires_at: number | null;
+  refresh_expires_at: number | null;
+  user: User | null;
+}
+
+export interface ItemList<T> {
+  items: T[];
+  count: number;
+}
+
+export interface Conversation {
+  id: number;
+  user_id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type MessageRole = "user" | "assistant";
+
+export interface Message {
+  id: number;
+  conversation_id: number;
+  role: MessageRole;
+  content: string;
+  created_at: string;
+}
+
+export interface Dashboard {
+  id: number;
+  public_id: string;
+  user_id: number;
+  title: string;
+  prompt: string;
+  ai_suggestion: string | null;
+  file_name: string | null;
+  data_source_id: number | null;
+  is_outdated: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A dashboard another user shared with the current user. */
+export interface SharedDashboard extends Dashboard {
+  permission: Permission;
+  collaboration_id: number;
+  creator_username: string;
+}
+
+export interface DashboardChart {
+  id: number;
+  dashboard_id: number;
+  chart_type: string;
+  title: string;
+  chart_data: Record<string, unknown> | unknown[];
+  chart_config: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ChartSettings {
+  id: number;
+  dashboard_id: number;
+  chart_id: number | null;
+  chart_color: string;
+  chart_background: string;
+  x_axis_text_color: string;
+  y_axis_text_color: string;
+  grid_color: string;
+  grid_style: string;
+  bar_style: string;
+  pie_colors: string[];
+  show_legend: boolean;
+  updated_at: string;
+}
+
+export type SourceType = "file" | "web" | "database";
+
+export interface DataSource {
+  id: number;
+  user_id: number;
+  name: string;
+  file_name: string;
+  file_data?: Record<string, unknown>[];
+  row_count: number;
+  column_count: number;
+  source_type: SourceType;
+  connection_config: Record<string, unknown>;
+  sql_query: string | null;
+  refresh_interval_days: number | null;
+  last_synced_at: string | null;
+  next_sync_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type Permission = "read" | "edit" | "full";
+export type InvitationStatus = "pending" | "accepted" | "declined";
+
+/** What other users may see about someone. */
+export interface PublicUser {
+  user_id: number;
+  name: string;
+  username: string;
+  profile_image: string | null;
+}
+
+export interface Collaboration {
+  id: number;
+  owner: PublicUser | null;
+  collaborator: PublicUser | null;
+  dashboard_title: string | null;
+  dashboard_id: number;
+  owner_user_id: number;
+  collaborator_user_id: number;
+  permission: Permission;
+  status: InvitationStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Notification {
+  id: number;
+  user_id: number;
+  collaboration_id: number | null;
+  dashboard_id: number | null;
+  message: string;
+  notification_type: string;
+  is_read: boolean;
+  created_at: string;
+}

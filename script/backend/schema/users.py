@@ -24,6 +24,9 @@ def _validate_password(value: str) -> str:
     return value
 
 
+PROFILE_IMAGE_MAX = 400_000  # a 480px JPEG as a data URL
+
+
 class UserCreate(StrictSchema):
     name: str = Field(min_length=1, max_length=200)
     username: str = Field(min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_]+$")
@@ -31,7 +34,7 @@ class UserCreate(StrictSchema):
     password: str = Field(min_length=8, max_length=72)
     age: int = Field(gt=0, le=130)
     gender: Gender
-    profile_image: str | None = Field(default=None, max_length=2_000)
+    profile_image: str | None = Field(default=None, max_length=PROFILE_IMAGE_MAX)
     auth2: bool = False
     code: str = Field(min_length=6, max_length=6)
 
@@ -60,7 +63,7 @@ class UserUpdate(StrictSchema):
     password: str | None = Field(default=None, min_length=8, max_length=72)
     age: int | None = Field(default=None, gt=0, le=130)
     gender: Gender | None = None
-    profile_image: str | None = Field(default=None, max_length=2_000)
+    profile_image: str | None = Field(default=None, max_length=PROFILE_IMAGE_MAX)
     auth2: bool | None = None
 
     @field_validator("email")
@@ -82,6 +85,35 @@ class UserUpdate(StrictSchema):
             if getattr(self, field) is None:
                 raise ValueError(f"{field} cannot be null")
         return self
+
+
+class PasswordReset(StrictSchema):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6)
+    password: str = Field(min_length=8, max_length=72)
+
+    @field_validator("password")
+    @classmethod
+    def password_rules(cls, value: str) -> str:
+        return _validate_password(value)
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def code_rules(cls, value) -> str:
+        return normalize_verification_code(value)
+
+
+class ResetResponse(StrictSchema):
+    reset: bool = True
+
+
+class UserPublic(StrictSchema):
+    """What other users may see about someone."""
+
+    user_id: int
+    name: str
+    username: str
+    profile_image: str | None = None
 
 
 class UserResponse(StrictSchema):

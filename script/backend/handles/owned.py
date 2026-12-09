@@ -70,3 +70,17 @@ async def owned_notification(aside: Aside, notification_id: int, user_id: int) -
     if item is None or item["user_id"] != user_id:
         raise not_found("Notification")
     return item
+
+
+async def accessible_dashboard(aside: Aside, dashboard_id: int, user_id: int) -> tuple[dict[str, Any], str]:
+    """The dashboard and what the user may do with it: "owner", or the permission of an accepted invitation."""
+    item = await aside.get_dashboard(dashboard_id)
+    if item is None:
+        raise not_found("Dashboard")
+    if item["user_id"] == user_id:
+        return item, "owner"
+    invitations = await aside.list_dashboard_collaborations_by_dashboard(dashboard_id, 1000)
+    for invitation in invitations:
+        if invitation["collaborator_user_id"] == user_id and invitation["status"] == "accepted":
+            return item, invitation["permission"]
+    raise not_found("Dashboard")

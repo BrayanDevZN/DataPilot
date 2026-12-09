@@ -1,0 +1,284 @@
+import type { ReactNode } from "react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+import DrillDownControls from "./DrillDownControls";
+import type { DashboardChart } from "../types";
+import { chartConfig, formatColumnLabel, formatDisplayText, formatTooltipValue, getChartKeys, rawChartData, withNumericValues } from "../utils/chartData";
+import { pieColor, type Look } from "../utils/chartSettings";
+import { aggregateDrillRows, canDrillDeeper, getDrillConfig, type DrillStep, type Row } from "../utils/drillDown";
+
+interface ChartViewProps {
+  chart: DashboardChart;
+  look: Look;
+  path: DrillStep[];
+  onDrill: (column: string, value: unknown) => void;
+  onDrillUp: () => void;
+  onDrillReset: (depth?: number) => void;
+}
+
+const AXIS = { stroke: "#94a3b8" };
+interface TickProps {
+  x: string | number;
+  y: string | number;
+  payload: { value: string | number };
+}
+
+const MARGIN = { top: 24, right: 55, left: 34, bottom: 96 };
+
+const barRadius = (style: string): [number, number, number, number] => (style === "square" ? [0, 0, 0, 0] : style === "soft" ? [4, 4, 0, 0] : [10, 10, 0, 0]);
+const barSize = (style: string) => (style === "thin" ? 42 : style === "thick" ? 100 : 76);
+
+interface TooltipProps {
+  active?: boolean;
+  payload?: { name?: string; value?: unknown }[];
+  label?: string | number;
+}
+
+function ChartTooltip({ active, payload, label }: TooltipProps) {
+  if (!active || !payload || payload.length === 0) return null;
+
+  return (
+    <div className="custom-chart-tooltip">
+      <strong>{label}</strong>
+      {payload.map((item, index) => (
+        <p key={`${item.name}-${index}`}>
+          {formatColumnLabel(item.name)}: {formatTooltipValue(item.value)}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** What a recharts click gives back: the row of the clicked mark. */
+const clickedRow = (event: unknown): Row | undefined => {
+  const e = event as { payload?: Row; activePayload?: { payload: Row }[] } | undefined;
+  return e?.activePayload?.[0]?.payload ?? e?.payload ?? (e as Row | undefined);
+};
+
+export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDrillReset }: ChartViewProps) {
+  const type = chart.chart_type;
+  const config = chartConfig(chart);
+  const operation = config.operation;
+  const raw = rawChartData(chart);
+  const { xKey, yKey } = getChartKeys(raw, chart);
+
+  const drill = getDrillConfig(type, config, raw, xKey);
+  const drilling = drill.enabled && drill.hierarchy.length > 1;
+  const level = Math.min(path.length, Math.max(drill.hierarchy.length - 1, 0));
+  const counting = operation === "count" || config.aggregation === "count";
+  const drillY = drilling && counting ? "Quantidade" : yKey;
+
+  const data = withNumericValues(
+    drilling
+      ? aggregateDrillRows({
+          rows: drill.rows,
+          hierarchy: drill.hierarchy,
+          path,
+          yKey: drillY,
+          sourceYKey: counting ? null : (config.drill_down?.metric_column ?? yKey),
+          aggregation: config.aggregation ?? "sum",
+          operation,
+          limit: config.limit,
+          sort: config.sort,
+        })
+      : raw,
+    drillY,
+  );
+
+  const x = drilling ? (drill.hierarchy[level]?.column ?? null) : xKey;
+  const y = drillY;
+  const deeper = drilling && canDrillDeeper(drill.hierarchy, path);
+  const cursor = deeper ? "pointer" : "default";
+
+  const drillClick = (event: unknown) => {
+    const row = clickedRow(event);
+    if (deeper && row && x) onDrill(x, row[x]);
+  };
+
+  if (data.length === 0) return <p>Sem dados para exibir.</p>;
+  if (type !== "table" && (!x || !y)) return <p>Configuração do gráfico incompleta.</p>;
+
+  const horizontal = type === "horizontal_bar";
+  const round = type === "pie" || type === "donut";
+  const wrapperStyle = {
+    width: round ? 1100 : horizontal ? 1200 : Math.max(data.length * 140, 1200),
+    height: horizontal ? Math.max(data.length * 58, 560) : 620,
+    backgroundColor: look.chartBackground,
+    borderRadius: 20,
+    padding: 24,
+  };
+
+  const frame = (chartElement: ReactNode) => (
+    <>
+      <DrillDownControls hierarchy={drill.hierarchy} path={path} canGoBack={path.length > 0} onBack={onDrillUp} onReset={onDrillReset} />
+      <div className="chart-scroll">
+        <div style={wrapperStyle}>
+          <ResponsiveContainer width="100%" height="100%">
+            {chartElement as React.ReactElement}
+          </ResponsiveContainer>
+        </div>
+      </div>
+    </>
+  );
+
+  const grid = <CartesianGrid strokeDasharray={look.gridStyle} stroke={look.gridColor} />;
+  const tooltip = <Tooltip content={<ChartTooltip />} />;
+  const name = formatColumnLabel(y);
+
+  const xAxis = (
+    <XAxis
+      dataKey={x ?? undefined}
+      interval={0}
+      height={115}
+      axisLine={AXIS}
+      tickLine={AXIS}
+      tick={({ x: tx, y: ty, payload }: TickProps) => (
+        <text x={tx} y={Number(ty) + 12} fill={look.xAxisTextColor} fontSize={12} fontWeight={700} textAnchor="end" transform={`rotate(-30, ${tx}, ${ty})`}>
+          {payload.value}
+        </text>
+      )}
+    />
+  );
+
+  const yAxis = (withDataKey = false) => (
+    <YAxis
+      dataKey={withDataKey ? (y ?? undefined) : undefined}
+      axisLine={AXIS}
+      tickLine={AXIS}
+      tick={({ x: tx, y: ty, payload }: TickProps) => (
+        <text x={Number(tx) - 8} y={Number(ty) + 4} fill={look.yAxisTextColor} fontSize={12} fontWeight={700} textAnchor="end">
+          {payload.value}
+        </text>
+      )}
+    />
+  );
+
+  if (type === "kpi" || operation === "kpi") {
+    return (
+      <div className="chart-scroll">
+        <div style={wrapperStyle} className="dashboard-kpi-card">
+          <span>{formatDisplayText(chart.title || formatColumnLabel(y))}</span>
+          <strong>{formatTooltipValue(data[0]?.[y as string])}</strong>
+        </div>
+      </div>
+    );
+  }
+
+  if (type === "table") {
+    const columns = Object.keys(data[0]);
+    return (
+      <div className="chart-scroll">
+        <div className="dashboard-table-chart">
+          <table>
+            <thead>
+              <tr>
+                {columns.map((key) => (
+                  <th key={key}>{formatColumnLabel(key)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((row, index) => (
+                <tr key={index}>
+                  {columns.map((key) => (
+                    <td key={key}>{String(row[key])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  if (type === "line") {
+    return frame(
+      <LineChart data={data} margin={MARGIN} onClick={drillClick}>
+        {grid}
+        {xAxis}
+        {yAxis()}
+        {tooltip}
+        <Line type="monotone" dataKey={y as string} name={name} stroke={look.chartColor} strokeWidth={4} dot={{ r: 5, fill: look.chartColor, cursor }} />
+      </LineChart>,
+    );
+  }
+
+  if (type === "area") {
+    return frame(
+      <AreaChart data={data} margin={MARGIN} onClick={drillClick}>
+        {grid}
+        {xAxis}
+        {yAxis()}
+        {tooltip}
+        <Area type="monotone" dataKey={y as string} name={name} stroke={look.chartColor} fill={look.chartColor} fillOpacity={0.24} strokeWidth={4} />
+      </AreaChart>,
+    );
+  }
+
+  if (round) {
+    return frame(
+      <PieChart>
+        {tooltip}
+        {look.showLegend && <Legend verticalAlign="bottom" height={70} wrapperStyle={{ color: look.xAxisTextColor, fontWeight: 700, fontSize: 13 }} />}
+        <Pie data={data} dataKey={y as string} nameKey={x as string} innerRadius={type === "donut" ? 100 : 0} outerRadius={220} label onClick={drillClick} cursor={cursor}>
+          {data.map((_, index) => (
+            <Cell key={`slice-${index}`} fill={pieColor(look, index)} />
+          ))}
+        </Pie>
+      </PieChart>,
+    );
+  }
+
+  if (type === "scatter") {
+    return frame(
+      <ScatterChart margin={MARGIN} onClick={drillClick}>
+        {grid}
+        {xAxis}
+        {yAxis(true)}
+        {tooltip}
+        <Scatter data={data} fill={look.chartColor} name={name} onClick={drillClick} cursor={cursor} />
+      </ScatterChart>,
+    );
+  }
+
+  if (horizontal) {
+    return frame(
+      <BarChart data={data} layout="vertical" margin={{ top: 24, right: 55, left: 160, bottom: 40 }}>
+        {grid}
+        <XAxis type="number" tick={{ fill: look.xAxisTextColor, fontSize: 12, fontWeight: 700 }} axisLine={AXIS} tickLine={AXIS} />
+        <YAxis dataKey={x as string} type="category" width={165} tick={{ fill: look.yAxisTextColor, fontSize: 12, fontWeight: 700 }} axisLine={AXIS} tickLine={AXIS} />
+        {tooltip}
+        <Bar dataKey={y as string} name={name} fill={look.chartColor} radius={[0, 10, 10, 0]} barSize={Math.min(barSize(look.barStyle), 46)} minPointSize={4} onClick={drillClick} cursor={cursor} />
+      </BarChart>,
+    );
+  }
+
+  return frame(
+    <BarChart data={data} margin={MARGIN} barCategoryGap="20%">
+      {grid}
+      {xAxis}
+      {yAxis()}
+      {tooltip}
+      <Bar dataKey={y as string} name={name} fill={look.chartColor} radius={barRadius(look.barStyle)} barSize={barSize(look.barStyle)} minPointSize={4} onClick={drillClick} cursor={cursor} />
+    </BarChart>,
+  );
+}

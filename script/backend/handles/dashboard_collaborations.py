@@ -27,6 +27,24 @@ async def _owned_collaboration(aside: Aside, collaboration_id: int, user_id: int
     return item
 
 
+async def _person(aside: Aside, user_id: int) -> dict[str, Any] | None:
+    user = await aside.get_user(user_id)
+    if user is None:
+        return None
+    return {key: user[key] for key in ("user_id", "name", "username", "profile_image")}
+
+
+async def _with_people(aside: Aside, item: dict[str, Any]) -> dict[str, Any]:
+    """The collaboration with who owns and who collaborates, and the title of the dashboard."""
+    dashboard = await aside.get_dashboard(item["dashboard_id"])
+    return {
+        **item,
+        "owner": await _person(aside, item["owner_user_id"]),
+        "collaborator": await _person(aside, item["collaborator_user_id"]),
+        "dashboard_title": dashboard["title"] if dashboard else None,
+    }
+
+
 @router.get("/", response_model=ItemList)
 async def list_collaborations(
     current_user: CurrentUser,
@@ -43,7 +61,8 @@ async def list_collaborations(
     items = {item["id"]: item for item in [*owned, *received]}
     if dashboard_id is not None:
         items = {key: item for key, item in items.items() if item["dashboard_id"] == dashboard_id}
-    return {"items": list(items.values()), "count": len(items)}
+    enriched = [await _with_people(aside, item) for item in items.values()]
+    return {"items": enriched, "count": len(enriched)}
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
@@ -117,6 +136,9 @@ async def respond_collaboration(
 
 @router.delete("/", response_model=DeleteResponse)
 async def delete_collaboration(current_user: CurrentUser, aside: AsideDep, collaboration_id: int = Query(..., gt=0)):
-    await _owned_collaboration(aside, collaboration_id, current_user["user_id"])
+    """The owner removes anyone's access; a collaborator removes their own."""
+    item = await aside.get_dashboard_collaboration(collaboration_id)
+    if item is None or current_user["user_id"] not in (item["owner_user_id"], item["collaborator_user_id"]):
+        raise not_found("Collaboration")
     deleted = await aside.delete_dashboard_collaboration(collaboration_id)
     return {"deleted": deleted, "id": collaboration_id if deleted else None}

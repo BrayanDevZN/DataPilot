@@ -1,21 +1,81 @@
 """HTTP routes for user-owned data sources.
 
-Creating a source from a file or an SQL query, and refreshing one, need the ingestion service
-that the new backend does not have yet; only reading, renaming, scheduling and deleting are here.
+A source is created or replaced from an uploaded file (CSV, JSON, Excel, Parquet). Sources made from an
+SQL query or a web address are not available yet, so only files can be created here.
 """
 
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Query, status
+from typing import Annotated
+
+from fastapi import APIRouter, File, Form, Query, UploadFile, status
 
 from script.backend.dependencies import AsideDep, CurrentUser
 from script.backend.handles.owned import not_found, owned_data_source
+from script.backend.ingestion.module import FileReader
 from script.backend.schema.module import DataSourceUpdate, DeleteResponse
 
 router = APIRouter(prefix="/data-sources", tags=["data-sources"])
 
+reader = FileReader()
+
 MAX_DASHBOARDS = 1000
 SCHEDULED_TYPES = {"database", "web"}
+
+
+def _file_payload(filename: str, snapshot) -> dict:
+    return {
+        "file_name": filename,
+        "file_data": snapshot.rows,
+        "row_count": snapshot.row_count,
+        "column_count": snapshot.column_count,
+        "source_type": "file",
+        "connection_config": {},
+        "sql_query": None,
+        "refresh_interval_days": None,
+        "last_synced_at": None,
+        "next_sync_at": None,
+    }
+
+
+async def _read_upload(file: UploadFile) -> tuple[str, object]:
+    filename = file.filename or "dataset"
+    try:
+        content = await file.read()
+    finally:
+        await file.close()
+    return filename, await reader.read(filename, content)
+
+
+@router.post("/file", status_code=status.HTTP_201_CREATED)
+async def create_file_data_source(
+    name: Annotated[str, Form(min_length=1, max_length=300)],
+    file: Annotated[UploadFile, File()],
+    current_user: CurrentUser,
+    aside: AsideDep,
+):
+    filename, snapshot = await _read_upload(file)
+    payload = {**_file_payload(filename, snapshot), "user_id": current_user["user_id"], "name": name.strip()}
+    return {"data_source": await aside.create_data_source(payload)}
+
+
+@router.patch("/file")
+async def update_file_data_source(
+    file: Annotated[UploadFile, File()],
+    current_user: CurrentUser,
+    aside: AsideDep,
+    data_source_id: int = Query(..., gt=0),
+    name: Annotated[str | None, Form(max_length=300)] = None,
+):
+    await owned_data_source(aside, data_source_id, current_user["user_id"])
+    filename, snapshot = await _read_upload(file)
+    payload = _file_payload(filename, snapshot)
+    if name is not None and name.strip():
+        payload["name"] = name.strip()
+    item = await aside.update_data_source(data_source_id, payload)
+    if item is None:
+        raise not_found("Data source")
+    return {"data_source": item}
 
 
 @router.get("/")

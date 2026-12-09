@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException, Query, status
 
 from script.backend.dependencies import AsideDep, CurrentUser
-from script.backend.handles.owned import not_found, owned_chart_setting, owned_dashboard
+from script.backend.handles.owned import accessible_dashboard, not_found, owned_chart_setting, owned_dashboard
 from script.backend.schema.module import (
     DashboardChartSettingsSave,
     DashboardChartSettingsUpdate,
@@ -29,10 +29,15 @@ async def list_chart_settings(
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
 async def save_chart_settings(data: DashboardChartSettingsSave, current_user: CurrentUser, aside: AsideDep):
-    """Creates the settings of a chart (or the dashboard default, with no chart_id) or replaces the ones it has."""
+    """Creates the settings of a chart (or the dashboard default, with no chart_id) or replaces the ones it has.
+
+    The owner and collaborators with "edit" or "full" permission may do it.
+    """
     payload = data.model_dump()
     dashboard_id, chart_id = payload.pop("dashboard_id"), payload.pop("chart_id")
-    await owned_dashboard(aside, dashboard_id, current_user["user_id"])
+    _, access = await accessible_dashboard(aside, dashboard_id, current_user["user_id"])
+    if access == "read":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Read-only access")
 
     if chart_id is not None:
         chart = await aside.get_dashboard_chart(chart_id)

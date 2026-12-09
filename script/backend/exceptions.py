@@ -102,3 +102,11 @@ class SenderError(Exception):
         self.action = action
         self.reason = reason
         super().__init__(f"Could not {action}: {reason}")
+
+
+class IngestionError(Exception):
+    """Raised when an uploaded dataset cannot be read; the message is safe to show to the user."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)

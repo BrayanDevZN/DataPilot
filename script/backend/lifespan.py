@@ -46,7 +46,7 @@ async def lifespan(app: FastAPI):
                                          redis_port=optionals["REDIS_PORT"], redis_password=optionals["REDIS_PASSWORD"])
     await db.get_connection()
 
-    db.database.m
+
 
     app.state.database = db
     app.state.sessions = SessionManager(

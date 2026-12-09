@@ -8,6 +8,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 
 from script.backend.exceptions import CacheOperationError
 from script.backend.dependencies import AgentsDep, AsideDep, CacheDep, CurrentUser
+from script.backend.ingestion.module import FileReader
 from script.backend.handles.owned import owned_data_source
 from script.backend.logs import logger
 from script.backend.repository.cache.manage import CacheManager
@@ -140,12 +141,13 @@ async def run_dashboard_agent(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Provide exactly one of file or data_source_id"
         )
     if file is not None:
-        await file.close()
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Reading uploaded files is not available yet"
-        )
-
-    rows = await _source_rows(aside, data_source_id, current_user["user_id"])
+        try:
+            content = await file.read()
+        finally:
+            await file.close()
+        rows = (await FileReader().read(file.filename or "dataset", content)).rows
+    else:
+        rows = await _source_rows(aside, data_source_id, current_user["user_id"])
     result = await agents.dashboard(rows, prompt)
     analysis_id = await _save_context(cache, {"user_id": current_user["user_id"], **result})
 

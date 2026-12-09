@@ -2,10 +2,10 @@
 
 import asyncio
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from script.backend.dependencies import AsideDep, CodesDep, CurrentUser, HashDep, SessionsDep
-from script.backend.schema.module import DeleteResponse, LoginResponse, UserCreate, UserResponse, UserUpdate
+from script.backend.schema.module import DeleteResponse, LoginResponse, PasswordReset, ResetResponse, UserPublic, UserCreate, UserResponse, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -43,9 +43,30 @@ async def create_user(
     return await sessions.create(response, user)
 
 
+@router.post("/reset-password", response_model=ResetResponse)
+async def reset_password(data: PasswordReset, aside: AsideDep, hash: HashDep, codes: CodesDep):
+    """Sets a new password for the email that received a code from POST /sender/change-password."""
+    email = str(data.email).strip().lower()
+    user = await aside.get_user_by_email(email)
+    if user is None or not await codes.consume("change_password", email, data.code):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired verification code")
+    password = await asyncio.to_thread(hash.hash_password, data.password)
+    await aside.update_user(user["user_id"], {"password": password})
+    return {"reset": True}
+
+
 @router.get("/", response_model=UserResponse)
 async def get_me(current_user: CurrentUser):
     return current_user
+
+
+@router.get("/lookup", response_model=UserPublic)
+async def lookup_user(current_user: CurrentUser, aside: AsideDep, username: str = Query(..., min_length=3, max_length=30)):
+    """Finds another user by the exact username (to share a dashboard)."""
+    found = await aside.get_user_by_username(username.strip().lstrip("@").lower())
+    if found is None or found["user_id"] == current_user["user_id"]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return found
 
 
 @router.patch("/", response_model=UserResponse)

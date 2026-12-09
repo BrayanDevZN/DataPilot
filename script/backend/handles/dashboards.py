@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException, Query, status
 
 from script.backend.dependencies import AsideDep, CurrentUser
-from script.backend.handles.owned import not_found, owned_dashboard, owned_data_source
+from script.backend.handles.owned import accessible_dashboard, not_found, owned_dashboard, owned_data_source
 from script.backend.repository.aside.manage import Aside
 from script.backend.schema.module import DashboardCreate, DashboardUpdate, DeleteResponse, ItemList
 
@@ -43,13 +43,35 @@ async def create_dashboard(data: DashboardCreate, current_user: CurrentUser, asi
     return await aside.create_dashboard(payload)
 
 
+@router.get("/shared")
+async def list_shared_dashboards(current_user: CurrentUser, aside: AsideDep):
+    """The dashboards other users shared with the current user (accepted invitations)."""
+    invitations = await aside.list_dashboard_collaborations_by_collaborator(current_user["user_id"], MAX_CHILDREN, 0)
+    items = []
+    for invitation in invitations:
+        if invitation["status"] != "accepted":
+            continue
+        dashboard = await aside.get_dashboard(invitation["dashboard_id"])
+        owner = await aside.get_user(invitation["owner_user_id"])
+        if dashboard is None or owner is None:
+            continue
+        items.append({
+            **dashboard,
+            "permission": invitation["permission"],
+            "collaboration_id": invitation["id"],
+            "creator_username": owner["username"],
+        })
+    return {"items": items, "count": len(items)}
+
+
 @router.get("/{dashboard_id}")
 async def get_dashboard(dashboard_id: int, current_user: CurrentUser, aside: AsideDep):
-    dashboard = await owned_dashboard(aside, dashboard_id, current_user["user_id"])
+    """The dashboard with its charts and chart settings; `access` is "owner" or the permission shared with the user."""
+    dashboard, access = await accessible_dashboard(aside, dashboard_id, current_user["user_id"])
 
     charts = await aside.list_dashboard_charts_by_dashboard(dashboard_id, MAX_CHILDREN)
     settings = await aside.list_dashboard_chart_settings_by_dashboard(dashboard_id, MAX_CHILDREN)
-    return {**dashboard, "charts": charts, "chart_settings": settings}
+    return {**dashboard, "charts": charts, "chart_settings": settings, "access": access}
 
 
 @router.patch("/")

@@ -8,7 +8,7 @@ from script.backend.exceptions import TokenError
 from script.backend.session import ACCESS_COOKIE
 from script.backend.logs import logger
 
-PUBLIC_ROUTES = {"/auth", "/auth/refresh", "/auth/logout", "/users", "/sender/create-account", "/sender/change-password", "/sender/auth2"}
+PUBLIC_ROUTES = {"/auth", "/auth/refresh", "/auth/logout", "/users", "/users/reset-password", "/sender/create-account", "/sender/change-password", "/sender/auth2"}
 WINDOW = 60
 
 
