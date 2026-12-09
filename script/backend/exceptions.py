@@ -75,3 +75,21 @@ class TokenInvalidError(TokenError):
     def __init__(self, reason: str = "Invalid token") -> None:
         self.reason = reason
         super().__init__(reason)
+
+
+class DataToolError(Exception):
+    """Raised when a data tool cannot run a plan; the original error is the cause."""
+
+    def __init__(self, operation: str, reason: str) -> None:
+        self.operation = operation
+        self.reason = reason
+        super().__init__(f"Data tool '{operation}' failed: {reason}")
+
+
+class ResponseError(Exception):
+    """Raised when the model cannot be set up or does not answer; the original error is the cause."""
+
+    def __init__(self, action: str, reason: str) -> None:
+        self.action = action
+        self.reason = reason
+        super().__init__(f"Could not {action}: {reason}")
