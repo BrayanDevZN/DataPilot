@@ -8,6 +8,7 @@ WatchGuardian
 PyJWT>=2.10,<3
 bcrypt>=5,<6
 redis>=5,<8
+diskcache>=5.6,<6
 celery>=5.5,<6
 openai>=2.24,<3
 polars>=1.41,<2

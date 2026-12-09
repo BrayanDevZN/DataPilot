@@ -31,3 +31,19 @@ class DatabaseMigrationError(Exception):
     def __init__(self, action: str) -> None:
         self.action = action
         super().__init__(f"Database migration failed: {action}")
+
+
+class CacheOperationError(Exception):
+    """Raised when a cache operation fails; the original error, if any, is the cause."""
+
+    def __init__(self, operation: str) -> None:
+        self.operation = operation
+        super().__init__(f"Cache operation failed: {operation}")
+
+
+class CacheConnectionError(Exception):
+    """Raised when the cache does not answer after every connection attempt."""
+
+    def __init__(self, attempts: int) -> None:
+        self.attempts = attempts
+        super().__init__(f"Could not connect to the cache after {attempts} attempts")

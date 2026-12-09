@@ -1,31 +1,43 @@
 """Run: python tests/unit/database.py
 
-Uses Database(None), so it runs against data/data.db: the tables are created
-before each test and dropped after it.
+Uses DatabaseManager() with no url, so it runs against data/data.db: the tables
+are created before each test and dropped after it. The local cache that the
+manager also builds is kept in a temp dir.
 """
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from script.backend.exceptions import DatabaseOperationError
+from script.backend.repository.aside.manage import Aside
+from script.backend.repository.cache import manage as cache_manage
+from script.backend.repository.cache.manage import CacheManager
 from script.backend.repository.database.manage import Database
+from script.backend.repository.manage import DatabaseManager
 
 
 class DatabaseTestCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        self.db = Database(None)
+        cache_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(cache_dir.cleanup)
+        patcher = patch.object(cache_manage, "CACHE_DIR", Path(cache_dir.name) / "cache")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        self.manager = DatabaseManager()
+        self.addCleanup(self.manager.cache.operations.cache.close)
+        self.db = self.manager.database
         await self.db.get_connection()
         await self.db.drop_tables()
         await self.db.create_tables()
 
     async def asyncTearDown(self) -> None:
         await self.db.drop_tables()
-        await self._engine_dispose()
-
-    async def _engine_dispose(self) -> None:
         await self.db._engine.dispose()
 
     async def make_user(self, n: int = 1, **overrides):
@@ -62,6 +74,21 @@ class DatabaseTestCase(unittest.IsolatedAsyncioTestCase):
         return await self.db.create_collaboration_notification(dict(
             user_id=user.user_id, message="hi", notification_type="invite",
         ) | overrides)
+
+
+class ManagerTests(DatabaseTestCase):
+    async def test_manager_builds_the_three_instances(self) -> None:
+        self.assertIsInstance(self.manager.database, Database)
+        self.assertIsInstance(self.manager.cache, CacheManager)
+        self.assertIsInstance(self.manager.aside, Aside)
+
+    async def test_aside_uses_the_same_instances(self) -> None:
+        self.assertIs(self.manager.aside.database, self.manager.database)
+        self.assertIs(self.manager.aside.cache, self.manager.cache)
+
+    async def test_no_url_means_the_local_sqlite_in_data(self) -> None:
+        self.assertTrue(self.manager.database._url.startswith("sqlite+aiosqlite:///"))
+        self.assertTrue(self.manager.database._url.endswith("data/data.db"))
 
 
 class ConnectionTests(DatabaseTestCase):
@@ -645,4 +672,4 @@ class CollaborationNotificationTests(DatabaseTestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    unittest.main(verbosity=2, failfast=True)
