@@ -3,7 +3,6 @@
 import asyncio
 import json
 from typing import Any
-from uuid import uuid4
 
 from script.backend.agents.module import (
     AnalysisAgent,
@@ -18,11 +17,9 @@ from script.backend.agents.module import (
     MultiAnalysisAgent,
 )
 from script.backend.agents.tools.module import DataTools
-from script.backend.exceptions import CacheOperationError, ResponseError
+from script.backend.exceptions import ResponseError
 from script.backend.logs import logger
-from script.backend.repository.cache.manage import CacheManager
 
-CONTEXT_TTL = 30 * 60
 MAX_CHARTS = 100
 FENCE = "`" * 3
 
@@ -33,12 +30,10 @@ class AgentManager:
         base_url: str | None = None,
         api_key: str | None = None,
         model: str | None = None,
-        cache: CacheManager | None = None,
         spark_threshold: int = 100_000,
     ) -> None:
         self._options = {"base_url": base_url, "api_key": api_key, "model": model}
         self.spark_threshold = spark_threshold
-        self.cache = cache or CacheManager()
 
         self.chat_agent = ChatAgent(**self._options)
         self.intent_agent = ChatIntentAgent(**self._options)
@@ -83,44 +78,33 @@ class AgentManager:
         finally:
             await agent.aclose()
 
-    # ----- dashboard: planner -> tools (deterministic) -> saved context -----
+    # ----- dashboard: planner -> tools (deterministic) -----
 
-    async def dashboard(self, dataset: Any, user_id: int, prompt: str | None = None) -> dict[str, Any]:
+    async def dashboard(self, dataset: Any, prompt: str | None = None) -> dict[str, Any]:
+        """Plans and builds the charts. The result is also the context `analysis` talks about;
+        keeping it somewhere is up to the caller."""
         tools = await asyncio.to_thread(DataTools, dataset, spark_threshold=self.spark_threshold)
         schema = await asyncio.to_thread(tools.dataset_schema)
 
         plan = self._parse_plan(await self.planner_agent.run(prompt, schema))
         charts = await asyncio.to_thread(tools.execute_many, plan["charts"])
 
-        analysis_id = await self._save_context({
-            "user_id": user_id,
+        logger.info(f"Dashboard generated ({len(charts)} charts)")
+        return {
             "user_order": prompt,
             "plan": plan,
             "schema": schema,
             "charts": charts,
             "engine": tools.engine,
-        })
-        logger.info(f"Dashboard generated ({len(charts)} charts)")
-        return {
-            "analysis_id": analysis_id,
-            "charts": charts,
-            "user_order": prompt,
-            "engine": tools.engine,
-            "analysis_expires_in": CONTEXT_TTL,
         }
 
     async def analysis(
         self,
-        analysis_id: str,
-        user_id: int,
+        context: dict[str, Any],
         question: str | None = None,
         history: list[dict[str, Any]] | None = None,
-    ) -> str | None:
-        """Talks about a generated dashboard; None when the context expired or is not the user's."""
-        context = await self._load_context(analysis_id, user_id)
-        if context is None:
-            return None
-
+    ) -> str:
+        """Talks about a dashboard; `context` is what `dashboard` returned."""
         charts = context.get("charts") or []
         interpretation = {key: context.get(key) for key in ("plan", "schema", "user_order", "engine")}
         if len(charts) == 1:
@@ -188,41 +172,3 @@ class AgentManager:
             logger.error(f"The dashboard planner returned {len(charts)} charts")
             raise ResponseError("read the dashboard plan", f"the planner returned more than {MAX_CHARTS} charts")
         return plan
-
-    # ----- context of a generated dashboard (cache, 30 min) -----
-
-    @staticmethod
-    def _context_key(analysis_id: str) -> str:
-        return f"dashboard_analysis:{analysis_id}"
-
-    async def _save_context(self, context: dict[str, Any]) -> str | None:
-        analysis_id = str(uuid4())
-        try:
-            await self.cache.operations.set_key(
-                self._context_key(analysis_id),
-                json.dumps(context, ensure_ascii=False, default=str),
-                ex=CONTEXT_TTL,
-            )
-        except CacheOperationError:
-            logger.warning("Dashboard context not saved; it cannot be analyzed later")
-            return None
-        return analysis_id
-
-    async def _load_context(self, analysis_id: str, user_id: int) -> dict[str, Any] | None:
-        try:
-            raw = await self.cache.operations.get_key(self._context_key(analysis_id))
-        except CacheOperationError:
-            logger.warning("Dashboard context not read")
-            return None
-        if raw is None:
-            logger.info("Dashboard context not found or expired")
-            return None
-        try:
-            context = json.loads(raw)
-        except (TypeError, json.JSONDecodeError):
-            logger.error("Dashboard context is corrupted")
-            return None
-        if context.get("user_id") != user_id:
-            logger.warning("Dashboard context belongs to another user")
-            return None
-        return context

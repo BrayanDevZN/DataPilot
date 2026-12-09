@@ -13,7 +13,6 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import fakeredis
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -34,8 +33,7 @@ from script.backend.agents.module import (
     Response,
 )
 from script.backend.agents.prompts.file import get_prompts, render_prompt
-from script.backend.exceptions import CacheOperationError, ResponseError
-from script.backend.repository.cache.operations.redis import RedisOperations
+from script.backend.exceptions import ResponseError
 
 ROWS = [
     {"categoria": "Eletronicos", "regiao": "Norte", "vendas": 100, "mes": "2024-01-10"},
@@ -77,22 +75,6 @@ class FakeChat(BaseChatModel):
             raise answer
         message = answer if isinstance(answer, AIMessage) else AIMessage(content=answer)
         return ChatResult(generations=[ChatGeneration(message=message)])
-
-
-class FakeCache:
-    def __init__(self) -> None:
-        self.operations = RedisOperations(fakeredis.FakeAsyncRedis(decode_responses=True))
-
-
-class BrokenCache:
-    class operations:
-        @staticmethod
-        async def set_key(*args, **kwargs):
-            raise CacheOperationError("set")
-
-        @staticmethod
-        async def get_key(*args, **kwargs):
-            raise CacheOperationError("get")
 
 
 def tool_call(arguments: dict, name: str = "analyze_data", call_id: str = "call-1") -> AIMessage:
@@ -380,20 +362,20 @@ class DataAgentTests(FakeModelCase):
 
 
 class ManagerTests(FakeModelCase):
-    def manager(self, cache=None) -> AgentManager:
-        return AgentManager(cache=cache or FakeCache())
+    def manager(self) -> AgentManager:
+        return AgentManager()
 
     async def dashboard(self, manager: AgentManager, plan=DASHBOARD_PLAN, prompt="Vendas por categoria") -> dict:
         self.say(f"```json\n{json.dumps(plan)}\n```")
-        return await manager.dashboard(ROWS, user_id=1, prompt=prompt)
+        return await manager.dashboard(ROWS, prompt=prompt)
 
     async def test_dashboard_runs_the_plan_with_the_tools(self) -> None:
         result = await self.dashboard(self.manager())
 
         self.assertEqual(result["engine"], "polars")
         self.assertEqual(result["user_order"], "Vendas por categoria")
-        self.assertEqual(result["analysis_expires_in"], 1800)
-        self.assertTrue(result["analysis_id"])
+        self.assertEqual(result["plan"], DASHBOARD_PLAN)
+        self.assertEqual(result["schema"]["columns"], ["categoria", "regiao", "vendas", "mes"])
         self.assertEqual(len(result["charts"]), 2)
         self.assertEqual(result["charts"][0]["data"][0], {"categoria": "Eletronicos", "vendas": 300})
 
@@ -405,12 +387,12 @@ class ManagerTests(FakeModelCase):
         self.assertEqual(len(result["charts"]), 2)
         self.assertEqual(result["charts"][1]["chart_type"], "none")
 
-    async def test_analysis_of_a_saved_dashboard(self) -> None:
+    async def test_analysis_of_a_dashboard(self) -> None:
         manager = self.manager()
         result = await self.dashboard(manager)
         self.say("O mais importante é o primeiro.")
 
-        output = await manager.analysis(result["analysis_id"], 1, "Qual gráfico é o mais importante?")
+        output = await manager.analysis(result, "Qual gráfico é o mais importante?")
 
         self.assertEqual(output, "O mais importante é o primeiro.")
         self.assertIn("Qual gráfico é o mais importante?", self.sent())
@@ -422,30 +404,19 @@ class ManagerTests(FakeModelCase):
         self.say("ok")
 
         with mock.patch.object(manager.multi_analysis_agent, "run", side_effect=AssertionError("multi")):
-            self.assertEqual(await manager.analysis(result["analysis_id"], 1, "Resuma"), "ok")
+            self.assertEqual(await manager.analysis(result, "Resuma"), "ok")
 
-    async def test_analysis_is_none_for_a_missing_context_or_another_user(self) -> None:
+    async def test_analysis_without_charts_uses_the_multi_chart_agent(self) -> None:
+        self.say("ok")
+
+        self.assertEqual(await self.manager().analysis({"charts": []}, "oi"), "ok")
+
+    async def test_the_manager_does_not_know_the_cache(self) -> None:
         manager = self.manager()
-        result = await self.dashboard(manager)
 
-        self.assertIsNone(await manager.analysis("nao-existe", 1, "oi"))
-        self.assertIsNone(await manager.analysis(result["analysis_id"], 2, "oi"))
-        self.assertEqual(len(self.seen), 1)
-
-    async def test_analysis_is_none_for_a_corrupted_context(self) -> None:
-        manager = self.manager()
-        await manager.cache.operations.set_key("dashboard_analysis:x", "{não é json")
-
-        self.assertIsNone(await manager.analysis("x", 1, "oi"))
-
-    async def test_the_cache_down_gives_a_dashboard_without_an_id(self) -> None:
-        manager = self.manager(BrokenCache())
-
-        result = await self.dashboard(manager)
-
-        self.assertIsNone(result["analysis_id"])
-        self.assertEqual(len(result["charts"]), 2)
-        self.assertIsNone(await manager.analysis("x", 1, "oi"))
+        self.assertFalse(hasattr(manager, "cache"))
+        with self.assertRaises(TypeError):
+            AgentManager(cache=object())
 
     async def test_a_bad_plan_raises(self) -> None:
         manager = self.manager()
@@ -460,7 +431,7 @@ class ManagerTests(FakeModelCase):
         for name, output in bad_plans.items():
             with self.subTest(plan=name), self.assertRaises(ResponseError):
                 self.say(output)
-                await manager.dashboard(ROWS, user_id=1, prompt="x")
+                await manager.dashboard(ROWS, prompt="x")
 
     async def test_plan_inside_a_code_fence_is_read(self) -> None:
         plan = AgentManager._parse_plan(f"```json\n{json.dumps(DASHBOARD_PLAN)}\n```")
