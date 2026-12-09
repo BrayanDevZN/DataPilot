@@ -4,7 +4,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from script.backend.handles.dependencies import AsideDep, CurrentUser
+from script.backend.dependencies import AsideDep, CurrentUser
 from script.backend.handles.owned import not_found, owned_conversation, owned_message
 from script.backend.schema.module import DeleteResponse, ItemList, MessageCreate, MessageUpdate
 

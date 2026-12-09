@@ -29,6 +29,7 @@ from .dashboard_collaborations import (
 from .dashboards import DashboardCreate, DashboardUpdate
 from .data_sources import DataSourceUpdate
 from .messages import MessageCreate, MessageUpdate
+from .sender import ChangePasswordEmailRequest, CreateAccountEmailRequest, SenderResponse
 from .users import UserCreate, UserResponse, UserUpdate
 
 __all__ = [
@@ -46,5 +47,6 @@ __all__ = [
     "DashboardCollaborationCreate", "DashboardCollaborationRespond", "DashboardCollaborationUpdate",
     "DashboardCreate", "DashboardUpdate", "DataSourceUpdate",
     "MessageCreate", "MessageUpdate",
+    "ChangePasswordEmailRequest", "CreateAccountEmailRequest", "SenderResponse",
     "UserCreate", "UserResponse", "UserUpdate",
 ]

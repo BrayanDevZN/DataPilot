@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Query, status
 
-from script.backend.handles.dependencies import AsideDep, CurrentUser
+from script.backend.dependencies import AsideDep, CurrentUser
 from script.backend.handles.owned import not_found, owned_data_source
 from script.backend.schema.module import DataSourceUpdate, DeleteResponse
 

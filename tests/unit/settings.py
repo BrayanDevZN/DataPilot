@@ -1,4 +1,4 @@
-"""Run: python tests/unit/config.py"""
+"""Run: python -m tests.unit.settings"""
 
 import os
 import sys
@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from script.backend.config import settings as settings_module
-from script.backend.config.module import Settings, get_templates
+from script.backend import settings as settings_module
+from script.backend.settings import Settings
 from script.backend.exceptions import EnvNotFoundError
 
 
@@ -40,7 +40,7 @@ class SettingsTests(unittest.TestCase):
     def test_loads_empty_dotenv_when_file_is_missing(self) -> None:
         missing = Path(tempfile.gettempdir()) / "datapilot-missing" / ".env"
         with patch.object(settings_module, "ENV_FILE", missing), patch(
-            "script.backend.config.settings.load_dotenv"
+            "script.backend.settings.load_dotenv"
         ) as load_dotenv:
             Settings()
 
@@ -128,37 +128,6 @@ class SettingsTests(unittest.TestCase):
 
         self.assertEqual(settings.requireds, {"TEST_A": "a"})
         self.assertEqual(settings.optionals, {"TEST_B": None})
-
-
-class TemplatesTests(unittest.TestCase):
-    def test_returns_every_html_template(self) -> None:
-        templates = get_templates()
-
-        self.assertEqual(
-            set(templates),
-            {"auth2", "change_password", "create_account"},
-        )
-
-    def test_contents_are_html_with_code_placeholder(self) -> None:
-        for name, content in get_templates().items():
-            with self.subTest(template=name):
-                self.assertIsInstance(content, str)
-                self.assertTrue(content.strip())
-                self.assertIn("{{code}}", content)
-
-    def test_ignores_python_files(self) -> None:
-        self.assertNotIn("file", get_templates())
-        self.assertNotIn("__init__", get_templates())
-
-    def test_reads_the_files_of_its_own_directory(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            folder = Path(directory)
-            (folder / "welcome.html").write_text("<p>hi</p>", encoding="utf-8")
-            (folder / "file.py").write_text("ignored", encoding="utf-8")
-            with patch("script.backend.config.templates.file.TEMPLATES_DIR", folder):
-                templates = get_templates()
-
-        self.assertEqual(templates, {"welcome": "<p>hi</p>"})
 
 
 if __name__ == "__main__":

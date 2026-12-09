@@ -3,7 +3,7 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from script.backend.exceptions import CacheOperationError, DataToolError, DatabaseOperationError, ResponseError
+from script.backend.exceptions import CacheOperationError, DataToolError, DatabaseOperationError, ResponseError, SenderError
 from script.backend.logs import logger
 
 
@@ -31,3 +31,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def data_error(request: Request, error: DataToolError) -> JSONResponse:
         logger.warning(f"{request.method} {request.url.path} rejected: {error}")
         return _answer(status.HTTP_400_BAD_REQUEST, str(error))
+
+    @app.exception_handler(SenderError)
+    async def sender_error(request: Request, error: SenderError) -> JSONResponse:
+        logger.error(f"{request.method} {request.url.path} failed: {error}")
+        return _answer(status.HTTP_502_BAD_GATEWAY, str(error))

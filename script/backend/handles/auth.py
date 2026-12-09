@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from script.backend.exceptions import HashError
-from script.backend.handles.dependencies import AsideDep, CodesDep, HashDep, SessionsDep
+from script.backend.dependencies import AsideDep, CodesDep, HashDep, SessionsDep
 from script.backend.logs import logger
 from script.backend.schema.module import LoginRequest, LoginResponse, LogoutResponse, RefreshResponse
 
@@ -45,11 +45,12 @@ async def login(
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired two-factor code"
             )
+        sessions.clear_auth2(response)
     elif user.get("auth2", False):
-        # Logging in without the second factor would silently weaken the account.
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Two-factor code delivery is not available yet"
-        )
+        # The code is asked for and emailed by POST /sender/auth2, which finds the user in this cookie.
+        sessions.create_auth2(response, user["email"])
+        response.status_code = status.HTTP_202_ACCEPTED
+        return {"authenticated": False, "auth2_required": True, "message": "required auth2"}
 
     return await sessions.create(response, user)
 

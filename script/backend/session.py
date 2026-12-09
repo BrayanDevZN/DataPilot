@@ -13,6 +13,9 @@ from script.backend.repository.cache.manage import CacheManager
 
 ACCESS_COOKIE = "X-token_user"
 REFRESH_COOKIE = "X-refresh_user"
+AUTH2_COOKIE = "X-auth2_user"
+AUTH2_PATH = "/sender/auth2"
+AUTH2_TOKEN_TTL = timedelta(minutes=5)
 ACCESS_TOKEN_TTL = timedelta(hours=12)
 REFRESH_TOKEN_TTL = timedelta(days=30)
 
@@ -122,3 +125,40 @@ class SessionManager:
     def clear(self, response: Response) -> None:
         for cookie in (ACCESS_COOKIE, REFRESH_COOKIE):
             response.delete_cookie(cookie, path="/", httponly=True, samesite=self.samesite, secure=self.secure)
+
+    def create_auth2(self, response: Response, email: str) -> None:
+        """Remembers who is logging in, so the two-factor email goes to the right address."""
+        token = self.jwt.create_token(
+            {"email": email.strip().lower(), "token_type": "auth2_user"}, int(AUTH2_TOKEN_TTL.total_seconds())
+        )
+        expires = datetime.now(timezone.utc) + AUTH2_TOKEN_TTL
+        response.set_cookie(
+            key=AUTH2_COOKIE,
+            value=token,
+            max_age=int(AUTH2_TOKEN_TTL.total_seconds()),
+            expires=expires,
+            httponly=True,
+            secure=self.secure,
+            samesite=self.samesite,
+            path=AUTH2_PATH,
+        )
+
+    def read_auth2(self, request: Request) -> str:
+        """The email of the login waiting for its two-factor code."""
+        token = request.cookies.get(AUTH2_COOKIE)
+        if not token:
+            raise self._unauthorized("Two-factor authentication cookie required")
+        try:
+            claims = self.jwt.read_token(token)
+        except TokenExpiredError as error:
+            raise self._unauthorized("Two-factor authentication cookie expired") from error
+        except TokenInvalidError as error:
+            raise self._unauthorized("Invalid two-factor authentication cookie") from error
+
+        email = claims.get("email")
+        if claims.get("token_type") != "auth2_user" or not isinstance(email, str) or not email.strip():
+            raise self._unauthorized("Invalid two-factor authentication cookie")
+        return email
+
+    def clear_auth2(self, response: Response) -> None:
+        response.delete_cookie(AUTH2_COOKIE, path=AUTH2_PATH, httponly=True, samesite=self.samesite, secure=self.secure)

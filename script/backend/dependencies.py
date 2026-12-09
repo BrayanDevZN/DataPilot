@@ -8,12 +8,13 @@ from fastapi import Depends, HTTPException, Request, status
 from script.backend.agents.module import AgentManager
 from script.backend.auth.module import Hash, Jwt
 from script.backend.exceptions import TokenExpiredError, TokenInvalidError
-from script.backend.handles.codes import VerificationCodes
-from script.backend.handles.session import ACCESS_COOKIE, SessionManager
+from script.backend.codes import VerificationCodes
+from script.backend.session import ACCESS_COOKIE, SessionManager
 from script.backend.logs import logger
 from script.backend.repository.aside.manage import Aside
 from script.backend.repository.cache.manage import CacheManager
 from script.backend.repository.manage import DatabaseManager
+from script.backend.sender.module import Sender
 
 BEARER = {"WWW-Authenticate": "Bearer"}
 
@@ -46,6 +47,10 @@ def get_sessions(request: Request) -> SessionManager:
     return request.app.state.sessions
 
 
+def get_sender(request: Request) -> Sender:
+    return request.app.state.sender
+
+
 def get_codes(cache: Annotated[CacheManager, Depends(get_cache)]) -> VerificationCodes:
     return VerificationCodes(cache)
 
@@ -57,6 +62,7 @@ JwtDep = Annotated[Jwt, Depends(get_jwt)]
 HashDep = Annotated[Hash, Depends(get_hash)]
 SessionsDep = Annotated[SessionManager, Depends(get_sessions)]
 CodesDep = Annotated[VerificationCodes, Depends(get_codes)]
+SenderDep = Annotated[Sender, Depends(get_sender)]
 
 
 def _unauthorized(detail: str) -> HTTPException:

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from script.backend.handles.dependencies import AsideDep, CurrentUser
+from script.backend.dependencies import AsideDep, CurrentUser
 from script.backend.handles.owned import not_found, owned_dashboard, owned_data_source
 from script.backend.repository.aside.manage import Aside
 from script.backend.schema.module import DashboardCreate, DashboardUpdate, DeleteResponse, ItemList

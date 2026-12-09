@@ -1,11 +1,14 @@
 "Init app"
 from contextlib import asynccontextmanager
-from .config.module import Settings, get_templates
+from .settings import Settings
+from .sender.module import get_templates
 from .auth.module import Jwt, Hash
 from .repository.manage import DatabaseManager
 from .agents.manage import AgentManager
-from .handles.module import SessionManager
+from .sender.module import Sender
+from .session import SessionManager
 from fastapi import FastAPI
+
 from .logs import logger
 
 
@@ -19,13 +22,17 @@ async def lifespan(app: FastAPI):
                  "URL_DB", "REDIS_HOST", "REDIS_PORT", "REDIS_PASSWORD",
                  "COOKIE_SECURE", "COOKIE_SAMESITE"]
 
-    REQUIREDS = ["ORIGIN", "RATE_LIMIT", "GLOBAL_RATE_LIMIT"]
+    REQUIREDS = ["ORIGIN", "RATE_LIMIT", "GLOBAL_RATE_LIMIT", "SENDER_USER", "SENDER_PASSWORD"]
     
     settings.get_optionals(OPTIONALS)
     settings.get_requireds(REQUIREDS)
 
+    requireds = settings.requireds
+
     app.state.settings = settings
     optionals = settings.optionals
+
+    app.state.sender = Sender(user=requireds["SENDER_USER"],password=requireds["SENDER_PASSWORD"])
 
     app.state.jwt = Jwt(sing=settings.optionals["JWT_SECRET"])
     app.state.hash = Hash()
@@ -39,6 +46,8 @@ async def lifespan(app: FastAPI):
                                          redis_port=optionals["REDIS_PORT"], redis_password=optionals["REDIS_PASSWORD"])
     await db.get_connection()
 
+    db.database.m
+
     app.state.database = db
     app.state.sessions = SessionManager(
         app.state.jwt,
@@ -47,6 +56,13 @@ async def lifespan(app: FastAPI):
         samesite=(optionals["COOKIE_SAMESITE"] or "lax").strip().lower(),
     )
 
+    logger.success("Created successfully")
+
+
+
+
+
+  
     yield
 
     await app.state.agent.aclose()

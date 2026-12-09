@@ -93,3 +93,12 @@ class ResponseError(Exception):
         self.action = action
         self.reason = reason
         super().__init__(f"Could not {action}: {reason}")
+
+
+class SenderError(Exception):
+    """Raised when the sender cannot be set up or an email cannot be sent; the original error is the cause."""
+
+    def __init__(self, action: str, reason: str) -> None:
+        self.action = action
+        self.reason = reason
+        super().__init__(f"Could not {action}: {reason}")

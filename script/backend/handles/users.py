@@ -4,7 +4,7 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException, Response, status
 
-from script.backend.handles.dependencies import AsideDep, CodesDep, CurrentUser, HashDep, SessionsDep
+from script.backend.dependencies import AsideDep, CodesDep, CurrentUser, HashDep, SessionsDep
 from script.backend.schema.module import DeleteResponse, LoginResponse, UserCreate, UserResponse, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])

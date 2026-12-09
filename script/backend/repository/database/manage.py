@@ -18,4 +18,5 @@ class Database(MakeConnect, Operations, Migrate):
         session_maker = self.get_session_maker()
         Operations.__init__(self, session_maker)
         Migrate.__init__(self, engine)
+        await self.create_tables()
         logger.info("Database ready")

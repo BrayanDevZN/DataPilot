@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 
 from script.backend.exceptions import CacheOperationError
-from script.backend.handles.dependencies import AgentsDep, AsideDep, CacheDep, CurrentUser
+from script.backend.dependencies import AgentsDep, AsideDep, CacheDep, CurrentUser
 from script.backend.handles.owned import owned_data_source
 from script.backend.logs import logger
 from script.backend.repository.cache.manage import CacheManager

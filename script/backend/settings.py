@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from script.backend.exceptions import EnvNotFoundError
 from script.backend.logs import logger
 
-ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
 class Settings:

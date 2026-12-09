@@ -4,18 +4,16 @@ import asyncio
 import json
 from typing import Any
 
-from script.backend.agents.module import (
-    AnalysisAgent,
-    ChatAgent,
-    ChatIntentAgent,
-    DashboardGeneralAgent,
-    DashboardMultiGeneralAgent,
-    DashboardMultiSpecificAgent,
-    DashboardPlannerAgent,
-    DashboardSpecificAgent,
-    DataAgent,
-    MultiAnalysisAgent,
-)
+from script.backend.agents.analysis_agent import AnalysisAgent
+from script.backend.agents.chat_agent import ChatAgent
+from script.backend.agents.chat_intent_agent import ChatIntentAgent
+from script.backend.agents.dashboard_general_agent import DashboardGeneralAgent
+from script.backend.agents.dashboard_multi_general_agent import DashboardMultiGeneralAgent
+from script.backend.agents.dashboard_multi_specific_agent import DashboardMultiSpecificAgent
+from script.backend.agents.dashboard_planner_agent import DashboardPlannerAgent
+from script.backend.agents.dashboard_specific_agent import DashboardSpecificAgent
+from script.backend.agents.data_agent import DataAgent
+from script.backend.agents.multi_analysis_agent import MultiAnalysisAgent
 from script.backend.agents.tools.module import DataTools
 from script.backend.exceptions import ResponseError
 from script.backend.logs import logger
