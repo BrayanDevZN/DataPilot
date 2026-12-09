@@ -1,5 +1,0 @@
-FROM datapilot-base:latest
-
-EXPOSE 8000
-
-CMD ["sh", "-c", "python -m src.backend.service.db.migrate make_migrate && exec uvicorn src.backend.controller.main:app --host 0.0.0.0 --port 8000"]
