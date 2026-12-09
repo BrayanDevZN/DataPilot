@@ -5,7 +5,7 @@ __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
-
+src-base/
 # Python environments, packaging and tools
 venv/
 env/
@@ -60,3 +60,4 @@ temp/
 *.sqlite3
 .railway/
 src/backend/repository/db/data.db
+data/
