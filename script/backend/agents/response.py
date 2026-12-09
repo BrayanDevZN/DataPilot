@@ -1,5 +1,9 @@
-"""Talks to an OpenAI-compatible chat model (Qwen by default) through LangChain."""
+"""Talks to a chat model through LangChain.
 
+With a base_url it uses an OpenAI-compatible server (Qwen by default). Without one the model
+runs inside this process with Hugging Face transformers (`requirements-local.txt`)."""
+
+import asyncio
 from collections.abc import Sequence
 from typing import Any
 
@@ -12,13 +16,16 @@ from script.backend.exceptions import ResponseError
 from script.backend.logs import logger
 
 DEFAULT_MODEL = "qwen-plus"
+LOCAL_MAX_NEW_TOKENS = 1024
 
 
 class Response:
     """base_url, api_key and model are optional.
 
-    model=None uses a Qwen model; base_url/api_key=None fall back to the
-    OPENAI_BASE_URL / OPENAI_API_KEY environment variables."""
+    model=None uses DEFAULT_MODEL ("qwen-plus"), with or without a base_url.
+    With a base_url the model is served by an OpenAI-compatible server (api_key=None falls back
+    to OPENAI_API_KEY). Without a base_url `model` is a Hugging Face id that runs in this process. It is loaded on the first call, not at start-up, so the server starts fast
+    and without the local libraries; the local model does not see images."""
 
     def __init__(
         self,
@@ -27,10 +34,19 @@ class Response:
         model: str | None = None,
         temperature: float = 0.2,
     ) -> None:
+        self.local = not (base_url or "").strip()
         self.model = model or DEFAULT_MODEL
-        self._llm: BaseChatModel
+        self._temperature = temperature
+        self._llm_model: BaseChatModel | None = None
+        self._load_lock = asyncio.Lock()
+        self._tools: list[BaseTool] = []
+        self._runnable: Any = None
+
+        if self.local:
+            logger.info(f"No base url; '{self.model}' will run locally with transformers on first use")
+            return
         try:
-            self._llm = ChatOpenAI(
+            self._llm_model = ChatOpenAI(
                 model=self.model,
                 base_url=base_url,
                 api_key=api_key,
@@ -39,13 +55,63 @@ class Response:
         except Exception as error:
             logger.error(f"Failed to set up the model '{self.model}' ({type(error).__name__})")
             raise ResponseError("set up the model", "check the api key and the base url") from error
-        self._tools: list[BaseTool] = []
-        self._runnable: Any = self._llm
+        self._runnable = self._llm_model
         logger.info(f"Model ready: {self.model}")
+
+    @property
+    def _llm(self) -> BaseChatModel:
+        if self._llm_model is None:
+            raise ResponseError("use the model", "the local model is not loaded yet")
+        return self._llm_model
+
+    def _load_local(self) -> BaseChatModel:
+        """Downloads (first time) and loads the model in memory; blocking, run it in a thread."""
+        try:
+            from langchain_huggingface import ChatHuggingFace, HuggingFacePipeline
+        except ImportError as error:
+            logger.error("Local model libraries are not installed")
+            raise ResponseError(
+                "load the local model", "install the libraries with: pip install -r requirements-local.txt"
+            ) from error
+        try:
+            logger.info(f"Loading local model '{self.model}' (this can take a while)...")
+            pipeline = HuggingFacePipeline.from_model_id(
+                model_id=self.model,
+                task="text-generation",
+                device_map="auto",
+                pipeline_kwargs={
+                    "max_new_tokens": LOCAL_MAX_NEW_TOKENS,
+                    "do_sample": self._temperature > 0,
+                    **({"temperature": self._temperature} if self._temperature > 0 else {}),
+                    "return_full_text": False,
+                },
+            )
+            chat = ChatHuggingFace(llm=pipeline)
+        except Exception as error:
+            logger.error(f"Failed to load the local model '{self.model}' ({type(error).__name__})")
+            raise ResponseError("load the local model", "check the model id, the memory and the disk") from error
+        logger.success(f"Local model ready: {self.model}")
+        return chat
+
+    async def _ready(self) -> Any:
+        """The runnable to call; the local model is loaded here, once."""
+        if self._runnable is None:
+            async with self._load_lock:
+                if self._runnable is None:
+                    self._llm_model = await asyncio.to_thread(self._load_local)
+                    self._runnable = self._bind(self._tools) if self._tools else self._llm_model
+        return self._runnable
+
+    def _bind(self, tools: list[BaseTool]) -> Any:
+        try:
+            return self._llm.bind_tools(tools)
+        except Exception as error:
+            logger.error(f"Failed to add tools ({type(error).__name__})")
+            raise ResponseError("add the tools", "the model rejected them") from error
 
     async def aclose(self) -> None:
         """Closes the HTTP client of the model; safe to call more than once."""
-        client = getattr(self._llm, "root_async_client", None)
+        client = getattr(self._llm_model, "root_async_client", None)
         if client is None:
             return
         try:
@@ -76,11 +142,8 @@ class Response:
             raise ResponseError("add the tools", "expected one or more LangChain tools")
         names = {tool.name for tool in new}
         merged = [tool for tool in self._tools if tool.name not in names] + new
-        try:
-            self._runnable = self._llm.bind_tools(merged)
-        except Exception as error:
-            logger.error(f"Failed to add tools ({type(error).__name__})")
-            raise ResponseError("add the tools", "the model rejected them") from error
+        if self._llm_model is not None:  # a local model not loaded yet gets its tools when it loads
+            self._runnable = self._bind(merged)
         self._tools = merged
         logger.info(f"Tools available: {', '.join(tool.name for tool in merged)}")
 
@@ -98,7 +161,9 @@ class Response:
             raise ResponseError("get a response", "the prompt must be text or a list of messages")
 
         try:
-            answer = await self._runnable.ainvoke(messages)
+            answer = await (await self._ready()).ainvoke(messages)
+        except ResponseError:
+            raise
         except Exception as error:
             logger.error(f"Failed to get a response from '{self.model}' ({type(error).__name__})")
             raise ResponseError("get a response", "the model call failed") from error

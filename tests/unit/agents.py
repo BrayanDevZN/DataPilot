@@ -33,9 +33,12 @@ from script.backend.agents.module import (
     MultiAnalysisAgent,
     Response,
 )
+from script.backend.agents.response import DEFAULT_MODEL
 from script.backend.agents.prompts.file import get_prompts, render_prompt
 from script.backend.exceptions import ResponseError
 from script.backend.agents.manage import MAX_JSON_ATTEMPTS
+
+REAL_LOAD_LOCAL = Response._load_local  # before any test replaces it with a fake
 
 ROWS = [
     {"categoria": "Eletronicos", "regiao": "Norte", "vendas": 100, "mes": "2024-01-10"},
@@ -99,6 +102,14 @@ class FakeModelCase(unittest.IsolatedAsyncioTestCase):
         )
         patcher.start()
         self.addCleanup(patcher.stop)
+        # no base url means a local model: the load is replaced by the same fake
+        local = mock.patch.object(
+            Response,
+            "_load_local",
+            lambda response: FakeChat(model_name=response.model, script=self.script, seen=self.seen),
+        )
+        local.start()
+        self.addCleanup(local.stop)
 
     def say(self, *answers) -> None:
         self.script.extend(answers)
@@ -109,8 +120,43 @@ class FakeModelCase(unittest.IsolatedAsyncioTestCase):
 
 class ResponseTests(FakeModelCase):
     async def test_the_default_model_is_qwen(self) -> None:
-        self.assertTrue(Response().model.startswith("qwen"))
-        self.assertEqual(Response(model="outro").model, "outro")
+        self.assertTrue(Response(base_url="http://test/v1").model.startswith("qwen"))
+        self.assertEqual(Response(base_url="http://test/v1", model="outro").model, "outro")
+
+    async def test_without_a_base_url_the_model_is_local_and_loads_on_first_use(self) -> None:
+        response = Response()
+        self.assertTrue(response.local)
+        self.assertEqual(response.model, DEFAULT_MODEL)
+        self.assertIsNone(response._llm_model)
+
+        self.say("Paris")
+        await response.response("capital?")
+
+        self.assertIsNotNone(response._llm_model)
+        self.assertFalse(Response(base_url="http://test/v1").local)
+
+    async def test_local_tools_are_bound_when_the_model_loads(self) -> None:
+        @tool
+        def soma(a: int, b: int) -> int:
+            """Soma dois números."""
+            return a + b
+
+        self.say(tool_call({"a": 1, "b": 2}, name="soma"))
+        response = Response()
+        response.add_tools(soma)
+
+        answer = await response.response("1 + 2")
+
+        self.assertEqual(answer.tool_calls[0]["name"], "soma")
+        self.assertTrue(response._runnable.tools_bound)
+
+    async def test_missing_local_libraries_raise_a_clear_error(self) -> None:
+        with mock.patch.object(Response, "_load_local", REAL_LOAD_LOCAL):
+            with mock.patch.dict("sys.modules", {"langchain_huggingface": None}):
+                with self.assertRaises(ResponseError) as context:
+                    await Response().response("oi")
+
+        self.assertIn("requirements-local", str(context.exception))
 
     async def test_text_prompt(self) -> None:
         self.say("Paris")
@@ -188,13 +234,13 @@ class ResponseTests(FakeModelCase):
             """x"""
             return a
 
-        response = Response()
+        response = Response(base_url="http://test/v1")
         with mock.patch.object(FakeChat, "bind_tools", side_effect=NotImplementedError):
             with self.assertRaises(ResponseError):
                 response.add_tools(soma)
 
     async def test_aclose_can_be_called_twice(self) -> None:
-        response = Response()
+        response = Response(base_url="http://test/v1")
 
         await response.aclose()
         await response.aclose()
@@ -202,7 +248,7 @@ class ResponseTests(FakeModelCase):
     async def test_aclose_closes_the_client_and_survives_a_failure(self) -> None:
         for client in (mock.AsyncMock(), mock.AsyncMock(**{"close.side_effect": RuntimeError("x")})):
             with self.subTest(failing=bool(client.close.side_effect)):
-                response = Response()
+                response = Response(base_url="http://test/v1")
                 object.__setattr__(response._llm, "root_async_client", client)
 
                 await response.aclose()
