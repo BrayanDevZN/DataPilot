@@ -4,6 +4,7 @@ With a base_url it uses an OpenAI-compatible server (Qwen by default). Without o
 runs inside this process with Hugging Face transformers (`requirements-local.txt`)."""
 
 import asyncio
+import threading
 from collections.abc import Sequence
 from typing import Any
 
@@ -17,6 +18,24 @@ from script.backend.logs import logger
 
 DEFAULT_MODEL = "qwen-plus"
 LOCAL_MAX_NEW_TOKENS = 1024
+
+# Local weights are loaded once per model id and shared by every Response (the manager has one per
+# agent); only the small generation pipeline around them is made per Response.
+_WEIGHTS: dict[str, tuple[Any, Any]] = {}
+_WEIGHTS_LOCK = threading.Lock()
+
+
+def _local_weights(model_id: str) -> tuple[Any, Any]:
+    """(model, tokenizer) of a Hugging Face model; blocking: downloads the first time."""
+    with _WEIGHTS_LOCK:
+        if model_id not in _WEIGHTS:
+            from transformers import AutoModelForCausalLM, AutoTokenizer
+
+            logger.info(f"Loading local model '{model_id}' (this can take a while)...")
+            tokenizer = AutoTokenizer.from_pretrained(model_id)
+            model = AutoModelForCausalLM.from_pretrained(model_id, device_map="auto", torch_dtype="auto")
+            _WEIGHTS[model_id] = (model, tokenizer)
+        return _WEIGHTS[model_id]
 
 
 class Response:
@@ -74,11 +93,12 @@ class Response:
                 "load the local model", "install the libraries with: pip install -r requirements-local.txt"
             ) from error
         try:
-            logger.info(f"Loading local model '{self.model}' (this can take a while)...")
-            pipeline = HuggingFacePipeline.from_model_id(
-                model_id=self.model,
-                task="text-generation",
-                device_map="auto",
+            from transformers import pipeline as make_pipeline
+
+            model, tokenizer = _local_weights(self.model)
+            generator = make_pipeline("text-generation", model=model, tokenizer=tokenizer)
+            llm = HuggingFacePipeline(
+                pipeline=generator,
                 pipeline_kwargs={
                     "max_new_tokens": LOCAL_MAX_NEW_TOKENS,
                     "do_sample": self._temperature > 0,
@@ -86,7 +106,7 @@ class Response:
                     "return_full_text": False,
                 },
             )
-            chat = ChatHuggingFace(llm=pipeline)
+            chat = ChatHuggingFace(llm=llm, model_id=self.model)
         except Exception as error:
             logger.error(f"Failed to load the local model '{self.model}' ({type(error).__name__})")
             raise ResponseError("load the local model", "check the model id, the memory and the disk") from error

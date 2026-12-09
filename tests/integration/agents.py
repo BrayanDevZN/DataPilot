@@ -1,24 +1,23 @@
 """Run: python tests/integration/agents.py
 
-Talks to the local LM Studio server with the Qwen model that is loaded there.
-Needs LM Studio running (local server on) with the model loaded.
+Runs the model inside the test process (no base url): the weights are downloaded from Hugging Face
+the first time and loaded once, then shared by every agent. Needs the libraries of
+`requirements-local.txt` (torch, transformers, langchain-huggingface); a small model on CPU is slow.
 
 A test fails only on a real error (an exception, a server that cannot be reached, a context
 that was not saved). What the model says or does is never asserted: a small model that answers
 badly, or does not call a tool, is only reported as a note on stderr.
-Override with LMSTUDIO_URL and LMSTUDIO_MODEL.
+Override the model with LOCAL_MODEL (a Hugging Face id).
 """
 
 import json
 import os
 import sys
 import unittest
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import fakeredis
 from langchain_core.messages import AIMessage
 
 from script.backend.agents.module import (
@@ -35,12 +34,10 @@ from script.backend.agents.module import (
     MultiAnalysisAgent,
     Response,
 )
-from script.backend.repository.cache.operations.redis import RedisOperations
 from script.backend.exceptions import ResponseError
 
-BASE_URL = os.environ.get("LMSTUDIO_URL", "http://localhost:1234/v1")
-MODEL = os.environ.get("LMSTUDIO_MODEL", "qwen2.5-vl-3b-instruct")
-OPTIONS = {"base_url": BASE_URL, "api_key": "lm-studio", "model": MODEL}
+MODEL = os.environ.get("LOCAL_MODEL", "Qwen/Qwen2.5-1.5B-Instruct")
+OPTIONS = {"model": MODEL}  # no base_url: the model is loaded locally
 
 ROWS = [
     {"categoria": "Eletronicos", "regiao": "Norte", "vendas": 100, "mes": "2024-01-10"},
@@ -61,14 +58,13 @@ SCHEMA = {"columns": ["categoria", "regiao", "vendas", "mes"], "numeric_columns"
 
 
 def setUpModule() -> None:
-    """Fails (does not skip) when LM Studio is not running or the model is not loaded."""
+    """Fails (does not skip) when the libraries that run the model locally are not installed."""
     try:
-        with urllib.request.urlopen(f"{BASE_URL}/models", timeout=5) as reply:
-            loaded = [item["id"] for item in json.load(reply)["data"]]
-    except Exception as error:
-        raise RuntimeError(f"LM Studio is not reachable at {BASE_URL} ({type(error).__name__})") from error
-    if MODEL not in loaded:
-        raise RuntimeError(f"Model '{MODEL}' is not loaded in LM Studio; loaded: {loaded}")
+        import langchain_huggingface  # noqa: F401
+        import torch  # noqa: F401
+        import transformers  # noqa: F401
+    except ImportError as error:
+        raise RuntimeError("Install the local model libraries: pip install -r requirements-local.txt") from error
 
 
 def note(message: str) -> None:
@@ -86,13 +82,8 @@ def find_json(text: str) -> dict | None:
         return None
 
 
-class StubCache:
-    def __init__(self) -> None:
-        self.operations = RedisOperations(fakeredis.FakeAsyncRedis(decode_responses=True))
-
-
 class LiveCase(unittest.IsolatedAsyncioTestCase):
-    """Closes the HTTP clients of everything created with `use` when the test ends."""
+    """Closes everything created with `use` when the test ends."""
 
     def use(self, agent):
         self.addAsyncCleanup(agent.aclose)
@@ -227,31 +218,29 @@ class DataAgentTests(LiveCase):
 
 class ManagerTests(LiveCase):
     async def test_dashboard_then_analysis(self) -> None:
-        manager = self.use(AgentManager(cache=StubCache(), **OPTIONS))
+        manager = self.use(AgentManager(**OPTIONS))
 
         try:
-            result = await manager.dashboard(ROWS, user_id=1, prompt="Vendas por categoria")
+            context = await manager.dashboard(ROWS, "Vendas por categoria")
         except ResponseError as error:
             note(f"dashboard: the model did not return a usable plan, so the analysis step was skipped ({error.reason})")
             return
 
-        self.assertTrue(result["analysis_id"], "the dashboard context was not saved")
-        if not any(chart["data"] for chart in result["charts"]):
-            note("dashboard: no chart came back with data")
+        self.assertTrue(context["charts"], "the dashboard came back without charts")
+        self.assertEqual(set(context), {"user_order", "plan", "schema", "charts", "engine"})
 
-        output = await manager.analysis(result["analysis_id"], 1, "Qual gráfico é o mais importante?")
+        output = await manager.analysis(context, "Qual gráfico é o mais importante?")
 
-        self.assertIsNotNone(output, "the saved dashboard context was not found")
         self.check_text("analysis", output)
 
     async def test_chat_and_intent(self) -> None:
-        manager = self.use(AgentManager(cache=StubCache(), **OPTIONS))
+        manager = self.use(AgentManager(**OPTIONS))
 
         self.check_text("chat", await manager.chat("Olá!"))
         self.check_text("intent", await manager.intent("Olá!"))
 
     async def test_data(self) -> None:
-        manager = self.use(AgentManager(cache=StubCache(), **OPTIONS))
+        manager = self.use(AgentManager(**OPTIONS))
 
         self.check_text("data", await manager.data(ROWS, "Qual categoria vendeu mais?"))
 
