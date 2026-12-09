@@ -1,23 +1,27 @@
 """HTTP routes for user-owned data sources.
 
-A source is created or replaced from an uploaded file (CSV, JSON, Excel, Parquet). Sources made from an
-SQL query or a web address are not available yet, so only files can be created here.
+A source is created or replaced from an uploaded file (CSV, JSON, Excel, Parquet) or from a read-only SQL
+query on a PostgreSQL database. Sources made from a web address are not available yet.
 """
 
 from datetime import datetime, timedelta
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Query, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 
 from script.backend.dependencies import AsideDep, CurrentUser
 from script.backend.handles.owned import not_found, owned_data_source
-from script.backend.ingestion.module import FileReader
-from script.backend.schema.module import DataSourceUpdate, DeleteResponse
+from script.backend.ingestion.module import FileReader, SQLQueryTool
+from script.backend.schema.module import (
+    DataSourceUpdate, DeleteResponse, SQLDataSourceCreate, SQLDataSourceExecute, SQLDataSourceUpdate,
+)
 
 router = APIRouter(prefix="/data-sources", tags=["data-sources"])
 
 reader = FileReader()
+sql_tool = SQLQueryTool()
+SQL_NAME = "PostgreSQL query"
 
 MAX_DASHBOARDS = 1000
 SCHEDULED_TYPES = {"database", "web"}
@@ -76,6 +80,98 @@ async def update_file_data_source(
     if item is None:
         raise not_found("Data source")
     return {"data_source": item}
+
+
+def _sync_times(days: int | None) -> dict:
+    now = datetime.now()
+    return {"last_synced_at": now, "next_sync_at": now + timedelta(days=days) if days is not None else None}
+
+
+def _sql_payload(snapshot, database_url: str, query: str, days: int | None) -> dict:
+    return {
+        "file_name": SQL_NAME,
+        "file_data": snapshot.rows,
+        "row_count": snapshot.row_count,
+        "column_count": snapshot.column_count,
+        "source_type": "database",
+        "connection_config": {"database_url": database_url},
+        "sql_query": query,
+        "refresh_interval_days": days,
+        **_sync_times(days),
+    }
+
+
+def _database_url(source: dict) -> str | None:
+    value = (source.get("connection_config") or {}).get("database_url")
+    return str(value).strip() if value else None
+
+
+@router.post("/sql", status_code=status.HTTP_201_CREATED)
+async def create_sql_data_source(data: SQLDataSourceCreate, current_user: CurrentUser, aside: AsideDep):
+    database_url = sql_tool.validate_database_url(data.database_url)
+    query = sql_tool.validate_query(data.query)
+    snapshot = await sql_tool.execute(database_url, query)
+    payload = {
+        **_sql_payload(snapshot, database_url, query, data.refresh_interval_days),
+        "user_id": current_user["user_id"],
+        "name": data.name.strip(),
+    }
+    return {"data_source": await aside.create_data_source(payload)}
+
+
+@router.patch("/sql")
+async def update_sql_data_source(
+    data: SQLDataSourceUpdate,
+    current_user: CurrentUser,
+    aside: AsideDep,
+    data_source_id: int = Query(..., gt=0),
+):
+    source = await owned_data_source(aside, data_source_id, current_user["user_id"])
+    database_url = data.database_url if data.database_url is not None else _database_url(source)
+    query = data.query if data.query is not None else source.get("sql_query")
+    if not database_url or not query:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The database URL and the query are required")
+    days = data.refresh_interval_days if "refresh_interval_days" in data.model_fields_set else source["refresh_interval_days"]
+
+    database_url = sql_tool.validate_database_url(database_url)
+    query = sql_tool.validate_query(query)
+    snapshot = await sql_tool.execute(database_url, query)
+    item = await aside.update_data_source(data_source_id, _sql_payload(snapshot, database_url, query, days))
+    if item is None:
+        raise not_found("Data source")
+    return {"data_source": item}
+
+
+@router.post("/sql/execute")
+async def execute_saved_sql_query(
+    data: SQLDataSourceExecute,
+    current_user: CurrentUser,
+    aside: AsideDep,
+    data_source_id: int = Query(..., gt=0),
+):
+    source = await owned_data_source(aside, data_source_id, current_user["user_id"])
+    if source["source_type"] != "database":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The data source is not a database source")
+
+    database_url = _database_url(source)
+    query = data.query or source.get("sql_query")
+    if not database_url or not query:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The source has no connection or no query")
+
+    query = sql_tool.validate_query(query)
+    snapshot = await sql_tool.execute(database_url, query)
+    save = data.query is not None and data.save_query
+    payload = {
+        "file_data": snapshot.rows,
+        "row_count": snapshot.row_count,
+        "column_count": snapshot.column_count,
+        **_sync_times(source["refresh_interval_days"]),
+        **({"sql_query": query} if save else {}),
+    }
+    item = await aside.update_data_source(data_source_id, payload)
+    if item is None:
+        raise not_found("Data source")
+    return {"data_source": item, "executed_query": query, "saved_query": query if save else source.get("sql_query")}
 
 
 @router.get("/")

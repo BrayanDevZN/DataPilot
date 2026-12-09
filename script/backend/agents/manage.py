@@ -19,6 +19,9 @@ from script.backend.exceptions import ResponseError
 from script.backend.logs import logger
 
 MAX_CHARTS = 100
+MAX_JSON_ATTEMPTS = 3  # the planner may answer invalid JSON; it is asked again with the last answer and the error
+MAX_ECHO = 2000
+MAX_PLAN_ROUNDS = 3  # the planner is asked again when its charts come back without data
 FENCE = "`" * 3
 
 
@@ -84,8 +87,7 @@ class AgentManager:
         tools = await asyncio.to_thread(DataTools, dataset, spark_threshold=self.spark_threshold)
         schema = await asyncio.to_thread(tools.dataset_schema)
 
-        plan = self._parse_plan(await self.planner_agent.run(prompt, schema))
-        charts = await asyncio.to_thread(tools.execute_many, plan["charts"])
+        plan, charts = await self._charts(tools, prompt, schema)
 
         logger.info(f"Dashboard generated ({len(charts)} charts)")
         return {
@@ -147,8 +149,52 @@ class AgentManager:
 
     # ----- plan -----
 
+    async def _charts(self, tools: DataTools, prompt: str | None, schema: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """Plans and runs the charts. Charts that return no data go back to the planner with the reasons,
+        up to MAX_PLAN_ROUNDS; the ones that never work are dropped. Raises when none has data."""
+        previous: str | None = None
+        error: str | None = None
+        best: tuple[dict[str, Any], list[dict[str, Any]]] | None = None
+
+        for round_ in range(1, MAX_PLAN_ROUNDS + 1):
+            plan = await self._plan(prompt, schema, previous, error)
+            charts = await asyncio.to_thread(tools.execute_many, plan["charts"])
+            good = [chart for chart in charts if chart["data"]]
+            if best is None or len(good) > len(best[1]):
+                best = (plan, good)
+            failed = [chart for chart in charts if not chart["data"]]
+            if not failed:
+                break
+            reasons = "; ".join(f"chart {chart['id']}: {chart['reason']}" for chart in failed)
+            logger.warning(f"{len(failed)}/{len(charts)} charts had no data (round {round_}/{MAX_PLAN_ROUNDS}): {reasons}")
+            previous = json.dumps(plan, ensure_ascii=False)[:MAX_ECHO]
+            error = f"these charts returned no data: {reasons}. Use only columns that exist in the schema and valid operations"
+
+        plan, charts = best  # type: ignore[misc]
+        if not charts:
+            logger.error("No chart of the plan returned data")
+            raise ResponseError("build the dashboard", "no chart of the plan returned data")
+        return plan, charts
+
+    async def _plan(
+        self, prompt: str | None, schema: dict[str, Any], previous: str | None = None, error: str | None = None
+    ) -> dict[str, Any]:
+        """Asks the planner for the plan. On invalid JSON it asks again, showing the last answer and the
+        error so the model writes it another way; gives up after MAX_JSON_ATTEMPTS."""
+        for attempt in range(1, MAX_JSON_ATTEMPTS + 1):
+            output = await self.planner_agent.run(prompt, schema, previous=previous, error=error)
+            try:
+                return self._parse_plan(output)
+            except json.JSONDecodeError as problem:
+                previous, error = str(output)[:MAX_ECHO], f"it is not valid JSON ({problem})"
+                logger.warning(f"The dashboard planner returned invalid JSON (attempt {attempt}/{MAX_JSON_ATTEMPTS})")
+
+        logger.error("The dashboard planner kept returning invalid JSON")
+        raise ResponseError("read the dashboard plan", "the planner returned invalid JSON")
+
     @staticmethod
     def _parse_plan(output: str) -> dict[str, Any]:
+        """Raises json.JSONDecodeError when the output is not JSON."""
         text = str(output or "").strip()
         if text.startswith(FENCE):
             lines = text.splitlines()[1:]
@@ -156,11 +202,7 @@ class AgentManager:
                 lines = lines[:-1]
             text = "\n".join(lines).strip()
 
-        try:
-            plan = json.loads(text)
-        except json.JSONDecodeError as error:
-            logger.error("The dashboard planner returned invalid JSON")
-            raise ResponseError("read the dashboard plan", "the planner returned invalid JSON") from error
+        plan = json.loads(text)
 
         charts = plan.get("charts") if isinstance(plan, dict) else None
         if not isinstance(charts, list) or not charts:

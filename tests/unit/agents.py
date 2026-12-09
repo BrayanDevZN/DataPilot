@@ -6,6 +6,7 @@ tests check what each agent sends and what it does with the answer.
 """
 
 import json
+from typing import Any
 import sys
 import unittest
 from pathlib import Path
@@ -34,6 +35,7 @@ from script.backend.agents.module import (
 )
 from script.backend.agents.prompts.file import get_prompts, render_prompt
 from script.backend.exceptions import ResponseError
+from script.backend.agents.manage import MAX_JSON_ATTEMPTS
 
 ROWS = [
     {"categoria": "Eletronicos", "regiao": "Norte", "vendas": 100, "mes": "2024-01-10"},
@@ -55,8 +57,8 @@ class FakeChat(BaseChatModel):
     """A chat model that answers from a script instead of calling a server."""
 
     model_name: str = "fake"
-    script: list = []
-    seen: list = []
+    script: Any = None
+    seen: Any = None
     tools_bound: bool = False
 
     @property
@@ -323,6 +325,20 @@ class DataAgentTests(FakeModelCase):
         self.assertEqual(await DataAgent(ROWS).run("Quantas linhas?"), "Seis linhas.")
         self.assertEqual(len(self.seen), 1)
 
+    async def test_tool_arguments_with_invalid_json_go_back_with_the_last_format(self) -> None:
+        broken = AIMessage(
+            content="",
+            invalid_tool_calls=[{"name": "analyze_data", "args": "{'operation': 'count'", "id": "c1", "error": "bad json", "type": "invalid_tool_call"}],
+        )
+        self.say(broken, tool_call(SALES_BY_CATEGORY), "Eletrônicos vendeu 300.")
+
+        answer = await DataAgent(ROWS).run("Vendas por categoria")
+
+        self.assertEqual(answer, "Eletrônicos vendeu 300.")
+        feedback = [m for m in self.seen[1] if isinstance(m, ToolMessage)]
+        self.assertIn("{'operation': 'count'", feedback[0].content)  # what it sent
+        self.assertIn("not valid JSON", feedback[0].content)
+
     async def test_a_bad_plan_goes_back_to_the_model_as_an_error(self) -> None:
         self.say(tool_call({**SALES_BY_CATEGORY, "group_by": ["nope"]}), "Corrigi.")
 
@@ -338,8 +354,8 @@ class DataAgentTests(FakeModelCase):
 
         await DataAgent(ROWS).run("Faça algo")
 
-        content = json.loads(next(m for m in self.seen[1] if isinstance(m, ToolMessage)).content)
-        self.assertIn("Invalid arguments", content["error"])
+        content = next(m for m in self.seen[1] if isinstance(m, ToolMessage)).content
+        self.assertIn("Invalid arguments", content)  # the tool answers with plain text, not JSON
 
     async def test_an_unknown_tool_goes_back_as_an_error(self) -> None:
         self.say(tool_call({}, name="hack"), "Ok.")
@@ -382,10 +398,19 @@ class ManagerTests(FakeModelCase):
     async def test_a_failing_chart_does_not_break_the_dashboard(self) -> None:
         plan = {"charts": [SALES_BY_CATEGORY, {**SALES_BY_CATEGORY, "group_by": ["nope"]}]}
 
-        result = await self.dashboard(self.manager(), plan)
+        self.say(json.dumps(plan), json.dumps(plan), json.dumps(plan))  # asked again, it keeps failing
 
-        self.assertEqual(len(result["charts"]), 2)
-        self.assertEqual(result["charts"][1]["chart_type"], "none")
+        result = await self.manager().dashboard(ROWS, prompt="x")
+
+        self.assertEqual(len(result["charts"]), 1)  # the chart without data is dropped
+        self.assertIn("returned no data", self.sent(1))  # and the planner was told why
+
+    async def test_a_dashboard_where_no_chart_has_data_raises(self) -> None:
+        bad = json.dumps({"charts": [{**SALES_BY_CATEGORY, "group_by": ["nope"]}]})
+        self.say(bad, bad, bad)
+
+        with self.assertRaises(ResponseError):
+            await self.manager().dashboard(ROWS, prompt="x")
 
     async def test_analysis_of_a_dashboard(self) -> None:
         manager = self.manager()
@@ -430,8 +455,26 @@ class ManagerTests(FakeModelCase):
         }
         for name, output in bad_plans.items():
             with self.subTest(plan=name), self.assertRaises(ResponseError):
-                self.say(output)
+                self.script.clear()
+                self.say(*[output] * MAX_JSON_ATTEMPTS)  # invalid JSON is asked again; the rest fails at once
                 await manager.dashboard(ROWS, prompt="x")
+
+    async def test_invalid_json_from_the_planner_is_asked_again_with_the_last_answer(self) -> None:
+        self.say("```json\n{charts: [oops", json.dumps(DASHBOARD_PLAN))
+
+        result = await self.manager().dashboard(ROWS, prompt="x")
+
+        self.assertEqual(result["plan"], DASHBOARD_PLAN)
+        retry = self.sent(1)
+        self.assertIn("not valid JSON", retry)
+        self.assertIn("{charts: [oops", retry)  # the last format goes back to the model
+
+    async def test_the_planner_gives_up_after_the_attempts(self) -> None:
+        self.say(*["nope"] * MAX_JSON_ATTEMPTS)
+
+        with self.assertRaises(ResponseError):
+            await self.manager().dashboard(ROWS, prompt="x")
+        self.assertEqual(len(self.seen), MAX_JSON_ATTEMPTS)
 
     async def test_plan_inside_a_code_fence_is_read(self) -> None:
         plan = AgentManager._parse_plan(f"```json\n{json.dumps(DASHBOARD_PLAN)}\n```")

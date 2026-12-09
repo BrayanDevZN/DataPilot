@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 
+from script.backend.logs import logger
 from script.backend.repository.aside.manage import Aside
 
 
@@ -84,3 +85,26 @@ async def accessible_dashboard(aside: Aside, dashboard_id: int, user_id: int) ->
         if invitation["collaborator_user_id"] == user_id and invitation["status"] == "accepted":
             return item, invitation["permission"]
     raise not_found("Dashboard")
+
+
+async def notify(
+    aside: Aside,
+    user_id: int,
+    message: str,
+    kind: str,
+    *,
+    dashboard_id: int | None = None,
+    collaboration_id: int | None = None,
+) -> None:
+    """Leaves a notification for `user_id`. It never fails the request that caused it."""
+    try:
+        await aside.create_collaboration_notification({
+            "user_id": user_id,
+            "message": message[:5000],
+            "notification_type": kind,
+            "dashboard_id": dashboard_id,
+            "collaboration_id": collaboration_id,
+            "is_read": False,
+        })
+    except Exception as error:
+        logger.warning(f"Could not create the notification ({type(error).__name__})")

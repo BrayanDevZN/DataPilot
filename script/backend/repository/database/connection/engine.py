@@ -2,7 +2,7 @@
 
 import asyncio
 
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from script.backend.exceptions import DatabaseConnectionError
@@ -19,8 +19,39 @@ class DatabaseEngine:
 
     def _create_engine(self, url: str) -> AsyncEngine:
         engine = create_async_engine(url)
+        if engine.dialect.name == "sqlite":
+            # SQLite ignores foreign keys unless asked: without this, deleting a conversation leaves its messages
+            # behind and a new conversation that reuses the id shows them.
+            event.listen(engine.sync_engine, "connect", self._enable_foreign_keys)
         logger.info(f"Engine created for dialect {engine.dialect.name}")
         return engine
+
+    @staticmethod
+    def _enable_foreign_keys(connection, _record) -> None:
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    async def _remove_orphans(self) -> None:
+        """Deletes the rows left behind (before foreign keys were on) by a parent deleted with ON DELETE CASCADE."""
+        if self._engine.dialect.name != "sqlite":
+            return
+        try:
+            async with self._engine.begin() as connection:
+                violations = (await connection.execute(text("PRAGMA foreign_key_check"))).all()
+                cascades: dict[str, set[int]] = {}
+                removed = 0
+                for table, rowid, _parent, fk_id in violations:
+                    if table not in cascades:
+                        keys = (await connection.execute(text(f'PRAGMA foreign_key_list("{table}")'))).all()
+                        cascades[table] = {key[0] for key in keys if str(key[6]).upper() == "CASCADE"}
+                    if rowid is not None and fk_id in cascades[table]:
+                        await connection.execute(text(f'DELETE FROM "{table}" WHERE rowid = :rowid'), {"rowid": rowid})
+                        removed += 1
+            if removed:
+                logger.warning(f"Removed {removed} orphan rows left by deleted parents")
+        except Exception as error:
+            logger.warning(f"Could not check orphan rows ({type(error).__name__})")
 
     async def _test_connection(self) -> None:
         for attempt in range(1, RETRIES + 1):
@@ -44,4 +75,5 @@ class DatabaseEngine:
 
     async def run(self) -> AsyncEngine:
         await self._test_connection()
+        await self._remove_orphans()
         return self._engine

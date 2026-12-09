@@ -1,17 +1,28 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertCircle, CheckCircle2, LockKeyhole, Mail, Pencil, ShieldAlert, ShieldCheck, Trash2, UserPen, UserRound } from "lucide-react";
+import { CheckCircle2, LockKeyhole, Mail, Pencil, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 
-import AppLayout from "../components/AppLayout";
-import PasswordField from "../components/PasswordField";
-import ProfileAvatar from "../components/ProfileAvatar";
+import Button from "@/components/Button";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import FormMessage from "@/components/FormMessage";
+import { Reveal } from "@/components/motion/Reveal";
+import PasswordField from "@/components/PasswordField";
+import ProfileAvatar from "@/components/ProfileAvatar";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { deleteMe, login, updateMe, type UserChanges } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import { errorMessage } from "../utils/errors";
 import { validatePassword } from "../utils/password";
 import { fileToProfileImage } from "../utils/profileImage";
 
-type Busy = "name" | "username" | "photo" | "password" | "delete" | null;
+type Busy = "name" | "username" | "photo" | "password" | "delete" | "auth2" | null;
 
 export default function Settings() {
   const navigate = useNavigate();
@@ -153,292 +164,212 @@ export default function Settings() {
   }
 
   const passwordChecks = [
-    { label: "Mínimo de 8 caracteres", active: newPassword.length >= 8 },
-    { label: "Uma letra maiúscula", active: /[A-Z]/.test(newPassword) },
-    { label: "Uma letra minúscula", active: /[a-z]/.test(newPassword) },
-    { label: "Um número", active: /[0-9]/.test(newPassword) },
+    { label: "8+ caracteres", active: newPassword.length >= 8 },
+    { label: "Maiúscula", active: /[A-Z]/.test(newPassword) },
+    { label: "Minúscula", active: /[a-z]/.test(newPassword) },
+    { label: "Número", active: /[0-9]/.test(newPassword) },
   ];
 
-  const photoEditor = (size: number) => (
-    <div className="profile-photo-editor">
-      <ProfileAvatar image={profileImage} name={currentName} size="large" />
-
-      <label className="profile-photo-edit-button" title="Alterar foto de perfil">
-        <Pencil size={size} />
-        <input type="file" accept="image/*" onChange={handleProfileImageChange} disabled={busy === "photo"} />
-      </label>
-    </div>
-  );
+  const hasMessage = error || success;
 
   return (
-    <AppLayout>
-      <main className="settings-page settings-datapilot-page">
-        <section className="settings-dp-hero">
-          <div>
-            <span className="settings-dp-kicker">DataPilot AI</span>
-            <h1>Configurações</h1>
-            <p>Gerencie os dados do perfil, senha de acesso e segurança da sua conta.</p>
-          </div>
-        </section>
+    <div className="mx-auto flex max-w-5xl flex-col gap-5">
+      <Reveal>
+        <Card className="glass">
+          <CardContent className="flex flex-col items-center gap-5 sm:flex-row">
+            <label className="group relative cursor-pointer" title="Alterar foto de perfil">
+              <ProfileAvatar image={profileImage} name={currentName} size="xlarge" className="transition-transform group-hover:scale-105" />
+              <span className="bg-primary text-primary-foreground absolute right-0 bottom-0 grid size-8 place-items-center rounded-full shadow-lg">
+                <Pencil className="size-4" />
+              </span>
+              <input type="file" accept="image/*" onChange={handleProfileImageChange} disabled={busy === "photo"} className="sr-only" />
+            </label>
 
-        {(error || success) && (
-          <div className={`settings-dp-alert ${error ? "settings-dp-alert-error" : "settings-dp-alert-success"}`}>
-            {error ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
-            <span>{error || success}</span>
-          </div>
-        )}
-
-        <section className="settings-dp-grid">
-          <div className="settings-dp-main">
-            <section className="settings-dp-card settings-profile-photo-card">
-              <header className="settings-dp-card-header">
-                <span className="settings-dp-icon-box settings-dp-icon-blue">
-                  <UserRound size={22} />
-                </span>
-
-                <div>
-                  <h2>Foto de perfil</h2>
-                  <p>Escolha a imagem que representa você na plataforma.</p>
-                </div>
-              </header>
-
-              <div className="settings-profile-photo-row">
-                {photoEditor(16)}
-
-                <div>
-                  <strong>{busy === "photo" ? "Atualizando foto..." : "Sua foto de perfil"}</strong>
-                  <p>Formatos de imagem comuns, com até 5 MB.</p>
-                </div>
+            <div className="flex flex-col items-center gap-1 text-center sm:items-start sm:text-left">
+              <h2 className="text-2xl font-bold">{currentName}</h2>
+              <p className="text-muted-foreground">@{currentUsername || "usuario"}</p>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <Badge variant="secondary" className="gap-1">
+                  <CheckCircle2 /> Conta ativa
+                </Badge>
+                <Badge variant={user?.auth2 ? "default" : "outline"} className="gap-1">
+                  <ShieldCheck /> {user?.auth2 ? "Verificação em duas etapas" : "Segurança padrão"}
+                </Badge>
               </div>
-            </section>
+              <p className="text-muted-foreground text-xs">{busy === "photo" ? "Atualizando foto..." : "Clique na foto para alterar (até 5 MB)."}</p>
+            </div>
+          </CardContent>
+        </Card>
+      </Reveal>
 
-            <form className="settings-dp-card" onSubmit={handleUpdateName}>
-              <header className="settings-dp-card-header">
-                <span className="settings-dp-icon-box settings-dp-icon-blue">
-                  <UserPen size={22} />
-                </span>
+      {hasMessage && <FormMessage error={error} success={success} />}
 
-                <div>
-                  <h2>Perfil</h2>
-                  <p>Atualize o nome exibido na sua conta.</p>
-                </div>
-              </header>
+      <Reveal delay={0.1}>
+        <Tabs defaultValue="profile" className="gap-4">
+          <TabsList className="w-full sm:w-fit">
+            <TabsTrigger value="profile">Perfil</TabsTrigger>
+            <TabsTrigger value="security">Segurança</TabsTrigger>
+            <TabsTrigger value="danger">Zona de risco</TabsTrigger>
+          </TabsList>
 
-              <div className="settings-dp-current-box">
-                <span>Nome atual</span>
-                <strong>{currentName}</strong>
-              </div>
+          <TabsContent value="profile" className="grid gap-4 md:grid-cols-2">
+            <Card className="glass">
+              <form onSubmit={handleUpdateName}>
+                <CardHeader>
+                  <CardTitle>Nome</CardTitle>
+                  <CardDescription>Atual: {currentName}</CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-4">
+                  <Field>
+                    <FieldLabel htmlFor="new-name">Novo nome</FieldLabel>
+                    <Input id="new-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Digite seu novo nome" />
+                  </Field>
+                  <Button type="submit" loading={busy === "name"} className="self-end">
+                    {busy === "name" ? "Atualizando..." : "Atualizar nome"}
+                  </Button>
+                </CardContent>
+              </form>
+            </Card>
 
-              <label className="settings-label settings-dp-field">
-                Novo nome
-                <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Digite seu novo nome" />
-              </label>
+            <Card className="glass">
+              <form onSubmit={handleUpdateUsername}>
+                <CardHeader>
+                  <CardTitle>Nome de usuário</CardTitle>
+                  <CardDescription>Atual: @{currentUsername || "usuario"}</CardDescription>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-4">
+                  <Field>
+                    <FieldLabel htmlFor="new-username">Novo nome de usuário</FieldLabel>
+                    <Input id="new-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Ex: brayan_dev" />
+                    <FieldDescription>Seu identificador único. É por ele que te convidam para dashboards.</FieldDescription>
+                  </Field>
+                  <Button type="submit" loading={busy === "username"} className="self-end">
+                    {busy === "username" ? "Atualizando..." : "Atualizar usuário"}
+                  </Button>
+                </CardContent>
+              </form>
+            </Card>
+          </TabsContent>
 
-              <div className="settings-dp-actions">
-                <button type="submit" className="settings-dp-primary-button" disabled={busy === "name"}>
-                  {busy === "name" ? "Atualizando..." : "Atualizar nome"}
-                </button>
-              </div>
-            </form>
+          <TabsContent value="security" className="grid gap-4 md:grid-cols-2">
+            <Card className="glass">
+              <form onSubmit={handlePasswordSubmit}>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <LockKeyhole className="size-5" /> Alterar senha
+                  </CardTitle>
+                  <CardDescription>Escolha uma senha forte para proteger sua conta.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <FieldGroup>
+                    <div className="flex flex-wrap gap-1.5">
+                      {passwordChecks.map((check) => (
+                        <Badge key={check.label} variant={check.active ? "default" : "outline"} className={cn("gap-1 transition-all", check.active && "scale-105")}>
+                          <CheckCircle2 /> {check.label}
+                        </Badge>
+                      ))}
+                    </div>
+                    <PasswordField label="Senha atual" value={currentPassword} onChange={setCurrentPassword} placeholder="Digite sua senha atual" />
+                    <PasswordField label="Nova senha" value={newPassword} onChange={setNewPassword} placeholder="Digite a nova senha" />
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <Link className="text-muted-foreground hover:text-primary flex items-center gap-1.5 text-sm underline-offset-4 hover:underline" to="/settings/recover-password">
+                        <Mail className="size-4" /> Recuperar por email
+                      </Link>
+                      <Button type="submit" loading={busy === "password"}>
+                        {busy === "password" ? "Atualizando..." : "Atualizar senha"}
+                      </Button>
+                    </div>
+                  </FieldGroup>
+                </CardContent>
+              </form>
+            </Card>
 
-            <form className="settings-dp-card" onSubmit={handleUpdateUsername}>
-              <header className="settings-dp-card-header">
-                <span className="settings-dp-icon-box settings-dp-icon-navy">
-                  <UserRound size={22} />
-                </span>
+            <Card className="glass h-fit">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <ShieldCheck className="size-5" /> Verificação em duas etapas
+                </CardTitle>
+                <CardDescription>Ao entrar, enviamos um código de 6 dígitos para o seu e-mail.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex items-center justify-between gap-4">
+                <span className="text-sm">{user?.auth2 ? "Ativada" : "Desativada"}</span>
+                <Switch
+                  checked={!!user?.auth2}
+                  disabled={busy === "auth2"}
+                  onCheckedChange={(checked) => void change("auth2", { auth2: checked }, checked ? "Verificação em duas etapas ativada." : "Verificação em duas etapas desativada.", "Erro ao alterar a verificação.")}
+                  aria-label="Verificação em duas etapas"
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
 
-                <div>
-                  <h2>Nome de usuário</h2>
-                  <p>Seu identificador único dentro da plataforma.</p>
-                </div>
-              </header>
-
-              <div className="settings-dp-current-box">
-                <span>Nome de usuário atual</span>
-                <strong>@{currentUsername || "usuario"}</strong>
-              </div>
-
-              <label className="settings-label settings-dp-field">
-                Novo nome de usuário
-                <input value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Ex: brayan_dev" />
-              </label>
-
-              <div className="settings-dp-actions">
-                <button type="submit" className="settings-dp-primary-button" disabled={busy === "username"}>
-                  {busy === "username" ? "Atualizando..." : "Atualizar nome de usuário"}
-                </button>
-              </div>
-            </form>
-
-            <form className="settings-dp-card" onSubmit={handlePasswordSubmit}>
-              <header className="settings-dp-card-header">
-                <span className="settings-dp-icon-box settings-dp-icon-navy">
-                  <LockKeyhole size={22} />
-                </span>
-
-                <div>
-                  <h2>Alterar senha</h2>
-                  <p>Escolha uma senha forte para proteger o acesso ao sistema.</p>
-                </div>
-              </header>
-
-              <div className="settings-dp-password-rules">
-                {passwordChecks.map((check) => (
-                  <span key={check.label} className={check.active ? "is-valid" : ""}>
-                    <CheckCircle2 size={14} />
-                    {check.label}
-                  </span>
-                ))}
-              </div>
-
-              <PasswordField label="Senha atual" value={currentPassword} onChange={setCurrentPassword} placeholder="Digite sua senha atual" />
-              <PasswordField label="Nova senha" value={newPassword} onChange={setNewPassword} placeholder="Digite a nova senha" />
-
-              <div className="settings-dp-actions settings-dp-actions-between">
-                <Link className="settings-dp-recover-link" to="/settings/recover-password">
-                  <Mail size={16} />
-                  Recuperar por email
-                </Link>
-
-                <button type="submit" className="settings-dp-primary-button" disabled={busy === "password"}>
-                  {busy === "password" ? "Atualizando..." : "Atualizar senha"}
-                </button>
-              </div>
-            </form>
-
-            <section className="settings-dp-card settings-dp-danger-card">
-              <header className="settings-dp-card-header">
-                <span className="settings-dp-icon-box settings-dp-icon-danger">
-                  <ShieldAlert size={22} />
-                </span>
-
-                <div>
-                  <h2>Excluir conta</h2>
-                  <p>Essa ação remove sua conta e seus dados permanentemente.</p>
-                </div>
-              </header>
-
-              <div className="settings-dp-danger-row">
-                <div>
-                  <strong>Zona de risco</strong>
-                  <span>Depois de deletar a conta, não será possível recuperar as informações.</span>
-                </div>
-
-                <button
-                  type="button"
-                  className="settings-dp-danger-button"
+          <TabsContent value="danger">
+            <Card className="border-destructive/40 glass">
+              <CardHeader>
+                <CardTitle className="text-destructive flex items-center gap-2">
+                  <ShieldAlert className="size-5" /> Excluir conta
+                </CardTitle>
+                <CardDescription>Essa ação remove sua conta e seus dados permanentemente.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+                <p className="text-muted-foreground text-sm">Depois de deletar a conta, não será possível recuperar as informações.</p>
+                <Button
+                  variant="destructive"
                   onClick={() => {
                     setError("");
                     setSuccess("");
                     setShowDeleteWarning(true);
                   }}
                 >
-                  <Trash2 size={17} />
-                  Deletar conta
-                </button>
-              </div>
-            </section>
-          </div>
+                  <Trash2 data-icon="inline-start" /> Deletar conta
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </Reveal>
 
-          <aside className="settings-dp-side">
-            <section className="settings-dp-card settings-dp-account-card">
-              {photoEditor(15)}
+      <ConfirmDialog
+        open={showPasswordWarning}
+        title="Atualizar senha"
+        description="Ao atualizar sua senha, você será deslogado automaticamente e precisará entrar novamente."
+        confirmLabel="Continuar"
+        onConfirm={confirmUpdatePassword}
+        onCancel={() => setShowPasswordWarning(false)}
+      />
 
-              <h3>{currentName}</h3>
-              <p>@{currentUsername || "usuario"}</p>
+      <ConfirmDialog
+        open={showDeleteWarning}
+        title="Deletar conta"
+        description="Essa ação vai apagar sua conta e seus dados. Depois disso, não dá para recuperar."
+        confirmLabel="Continuar"
+        destructive
+        onConfirm={() => {
+          setShowDeleteWarning(false);
+          setShowDeletePasswordModal(true);
+        }}
+        onCancel={cancelDelete}
+      />
 
-              <div className="settings-dp-status-list">
-                <span>
-                  <CheckCircle2 size={15} />
-                  Conta ativa
-                </span>
-                <span>
-                  <ShieldCheck size={15} />
-                  {user?.auth2 ? "Verificação em duas etapas" : "Segurança padrão"}
-                </span>
-              </div>
-            </section>
-          </aside>
-        </section>
-      </main>
-
-      {showPasswordWarning && (
-        <div className="modal-overlay">
-          <div className="delete-modal-card">
-            <div className="modal-icon">
-              <LockKeyhole size={22} />
-            </div>
-            <h2>Atualizar senha</h2>
-
-            <p>Ao atualizar sua senha, você será deslogado automaticamente e precisará entrar novamente.</p>
-
-            <div className="delete-modal-actions">
-              <button type="button" className="modal-cancel" onClick={() => setShowPasswordWarning(false)}>
-                Cancelar
-              </button>
-
-              <button type="button" className="modal-confirm" onClick={confirmUpdatePassword}>
-                Continuar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showDeleteWarning && (
-        <div className="modal-overlay">
-          <div className="delete-modal-card">
-            <div className="modal-icon modal-icon-danger">
-              <Trash2 size={22} />
-            </div>
-            <h2>Deletar conta</h2>
-
-            <p>Essa ação vai apagar sua conta e seus dados. Depois disso, não dá para recuperar.</p>
-
-            <div className="delete-modal-actions">
-              <button type="button" className="modal-cancel" onClick={cancelDelete}>
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                className="delete-confirm-button"
-                onClick={() => {
-                  setShowDeleteWarning(false);
-                  setShowDeletePasswordModal(true);
-                }}
-              >
-                Continuar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showDeletePasswordModal && (
-        <div className="modal-overlay">
-          <form className="delete-modal-card" onSubmit={confirmDeleteAccount}>
-            <div className="modal-icon modal-icon-danger">
-              <ShieldAlert size={22} />
-            </div>
-            <h2>Confirmar senha</h2>
-
-            <p>Digite sua senha atual para confirmar a exclusão da conta.</p>
-
+      <Dialog open={showDeletePasswordModal} onOpenChange={(open) => !open && cancelDelete()}>
+        <DialogContent>
+          <form onSubmit={confirmDeleteAccount} className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle>Confirmar senha</DialogTitle>
+              <DialogDescription>Digite sua senha atual para confirmar a exclusão da conta.</DialogDescription>
+            </DialogHeader>
             <PasswordField label="Senha" value={deletePassword} onChange={setDeletePassword} placeholder="Digite sua senha" />
-
-            <div className="delete-modal-actions">
-              <button type="button" className="modal-cancel" onClick={cancelDelete} disabled={busy === "delete"}>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={cancelDelete} disabled={busy === "delete"}>
                 Cancelar
-              </button>
-
-              <button type="submit" className="delete-confirm-button" disabled={busy === "delete"}>
+              </Button>
+              <Button type="submit" variant="destructive" loading={busy === "delete"}>
                 {busy === "delete" ? "Deletando..." : "Deletar conta"}
-              </button>
-            </div>
+              </Button>
+            </DialogFooter>
           </form>
-        </div>
-      )}
-    </AppLayout>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

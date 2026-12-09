@@ -306,6 +306,12 @@ class RoutesTests(unittest.TestCase):
         invited = self.expect(a("POST", "/dashboard-collaborations/", json={"dashboard_id": did, "collaborator_user_id": b_id, "permission": "read"}), 201)
         cid = self.ids["collaboration"] = invited["id"]
         self.assertEqual(invited["status"], "pending")
+        # the invitation leaves a notification for the invited user and one for the owner
+        received = self.expect(b("GET", "/collaboration-notifications/"), 200)["items"]
+        self.assertIn(("invitation", cid), [(item["notification_type"], item["collaboration_id"]) for item in received])
+        sent = self.expect(a("GET", "/collaboration-notifications/"), 200)["items"]
+        self.assertIn("invitation_sent", [item["notification_type"] for item in sent])
+        self.assertIn("dashboard_created", [item["notification_type"] for item in sent])
         for api in (a, b):
             self.assertEqual(self.expect(api("GET", f"/dashboard-collaborations/{cid}"), 200)["id"], cid)
             listed = self.expect(api("GET", "/dashboard-collaborations/", params={"dashboard_id": did}), 200)
@@ -372,6 +378,16 @@ class RoutesTests(unittest.TestCase):
         self.expect(a("POST", "/data-sources/file", data={"name": "x"}, files={"file": ("v.txt", b"a")}), 400)
         self.expect(a("POST", "/data-sources/file", data={"name": "x"}, files={"file": ("v.csv", b"")}), 400)
         self.expect(a("POST", "/data-sources/file", data={"name": "x"}, files={"file": ("v.json", b"not json")}), 400)
+
+        # SQL sources: what is refused before any connection is made, and a database that cannot be reached
+        url = "postgresql+asyncpg://u:p@127.0.0.1:1/db"
+        sql = {"name": "x", "database_url": url, "query": "SELECT 1"}
+        self.expect(a("POST", "/data-sources/sql", json={**sql, "database_url": "mysql://u:p@h/db"}), 400)
+        self.expect(a("POST", "/data-sources/sql", json={**sql, "query": "DROP TABLE users"}), 400)
+        self.expect(a("POST", "/data-sources/sql", json={**sql, "query": "SELECT 1; SELECT 2"}), 400)
+        self.expect(a("POST", "/data-sources/sql", json={**sql, "extra": 1}), 422)
+        self.expect(a("POST", "/data-sources/sql", json=sql), 400)  # nothing listens on that port
+        self.expect(a("PATCH", "/data-sources/sql?data_source_id=999999", json={"query": "SELECT 1"}), 404)
 
         created = self.expect(a("POST", "/data-sources/file", data={"name": "Vendas"}, files={"file": ("vendas.csv", CSV)}), 201)["data_source"]
         sid = self.ids["source"] = created["id"]

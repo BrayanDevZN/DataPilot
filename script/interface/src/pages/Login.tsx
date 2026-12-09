@@ -1,9 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { BarChart3, BrainCircuit, ShieldCheck } from "lucide-react";
+import { LogIn, ShieldCheck } from "lucide-react";
 
-import Input from "../components/Input";
-import Button from "../components/Button";
+import AuthLayout from "@/components/AuthLayout";
+import Button from "@/components/Button";
+import FormMessage from "@/components/FormMessage";
+import Input from "@/components/Input";
+import PasswordField from "@/components/PasswordField";
+import { FieldGroup } from "@/components/ui/field";
+import { Separator } from "@/components/ui/separator";
 
 import { login, sendAuth2Code } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
@@ -17,7 +22,6 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [awaitingCode, setAwaitingCode] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -55,94 +59,19 @@ export default function Login() {
   }
 
   return (
-    <main className="login-screen">
-      <section className="login-left">
-        <div className="brand login-brand">
-          <img src="/favicon.svg" alt="Logo DataPilot AI" className="login-brand-logo" />
-
-          <h1>
-            DataPilot <span>AI</span>
-          </h1>
-        </div>
-
-        <div className="hero-text">
-          <h2>
-            Gestão financeira <br />
-            inteligente com <span>IA</span>
-          </h2>
-
-          <p>Envie planilhas, acompanhe dashboards e receba insights práticos para tomar decisões melhores.</p>
-        </div>
-
-        <div className="feature-list">
-          <div className="feature-item">
-            <div>
-              <BarChart3 size={24} />
-            </div>
-
-            <span>
-              <strong>Visualização financeira completa</strong>
-              Gere análises, gráficos e relatórios de forma simples.
-            </span>
-          </div>
-
-          <div className="feature-item">
-            <div>
-              <BrainCircuit size={24} />
-            </div>
-
-            <span>
-              <strong>Copiloto financeiro com IA</strong>
-              Receba respostas inteligentes a partir dos seus dados.
-            </span>
-          </div>
-
-          <div className="feature-item">
-            <div>
-              <ShieldCheck size={24} />
-            </div>
-
-            <span>
-              <strong>Segurança e privacidade</strong>
-              Acesso protegido sem alterar sua estrutura de autenticação.
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <section className="login-right">
-        <form className="login-card" onSubmit={handleLogin}>
-          <h2>Bem-vindo de volta!</h2>
-          <p>Faça login para acessar sua conta.</p>
-
-          <Input
-            label="E-mail"
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="seu@email.com"
-            autoComplete="email"
-            disabled={awaitingCode}
-          />
-
-          <div className="input-group">
-            <label>Senha</label>
-
-            <div className="password-field">
-              <input
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Digite sua senha"
-                autoComplete="current-password"
-                disabled={awaitingCode}
-              />
-
-              <button type="button" onClick={() => setShowPassword((prev) => !prev)}>
-                {showPassword ? "Ocultar" : "Mostrar"}
-              </button>
-            </div>
-          </div>
+    <AuthLayout
+      title="Bem-vindo de volta"
+      subtitle="Entre para acessar seus dashboards."
+      footer={
+        <p className="text-muted-foreground flex items-center gap-2 text-xs">
+          <ShieldCheck className="size-4" /> Seus dados protegidos com autenticação segura.
+        </p>
+      }
+    >
+      <form onSubmit={handleLogin}>
+        <FieldGroup>
+          <Input label="E-mail" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="seu@gmail.com" autoComplete="email" disabled={awaitingCode} />
+          <PasswordField label="Senha" value={password} onChange={setPassword} placeholder="Digite sua senha" autoComplete="current-password" disabled={awaitingCode} />
 
           {awaitingCode && (
             <Input
@@ -153,38 +82,31 @@ export default function Login() {
               onChange={(event) => setCode(event.target.value)}
               placeholder="Código enviado para seu e-mail"
               autoComplete="one-time-code"
+              autoFocus
             />
           )}
 
-          <div className="login-options">
-            <label>
-              <input type="checkbox" defaultChecked />
-              Lembrar de mim
-            </label>
+          <FormMessage error={error} />
 
-            <Link to="/forgot-password">Esqueci minha senha</Link>
-          </div>
-
-          {error && <p className="error-message">{error}</p>}
-
-          <Button type="submit" disabled={loading}>
+          <Button type="submit" size="lg" loading={loading}>
+            {!loading && <LogIn data-icon="inline-start" />}
             {loading ? "Entrando..." : awaitingCode ? "Confirmar código" : "Entrar"}
           </Button>
 
-          <div className="divider">
-            <span>ou</span>
-          </div>
+          <Link to="/forgot-password" className="text-muted-foreground hover:text-primary text-center text-sm underline-offset-4 hover:underline">
+            Esqueci minha senha
+          </Link>
+        </FieldGroup>
+      </form>
 
-          <p className="create-account">
-            Ainda não tem uma conta? <Link to="/register">Criar conta</Link>
-          </p>
-        </form>
+      <Separator />
 
-        <div className="secure-text">
-          <strong>Seus dados protegidos com segurança</strong>
-          <p>Utilizamos autenticação para proteger suas informações.</p>
-        </div>
-      </section>
-    </main>
+      <p className="text-muted-foreground text-center text-sm">
+        Ainda não tem conta?{" "}
+        <Link to="/register" className="text-primary font-medium underline-offset-4 hover:underline">
+          Criar conta
+        </Link>
+      </p>
+    </AuthLayout>
   );
 }

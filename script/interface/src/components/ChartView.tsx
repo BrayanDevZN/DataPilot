@@ -20,6 +20,7 @@ import {
 } from "recharts";
 
 import DrillDownControls from "./DrillDownControls";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { DashboardChart } from "../types";
 import { chartConfig, formatColumnLabel, formatDisplayText, formatTooltipValue, getChartKeys, rawChartData, withNumericValues } from "../utils/chartData";
 import { pieColor, type Look } from "../utils/chartSettings";
@@ -41,7 +42,7 @@ interface TickProps {
   payload: { value: string | number };
 }
 
-const MARGIN = { top: 24, right: 55, left: 34, bottom: 96 };
+const MARGIN = { top: 16, right: 24, left: 8, bottom: 56 };
 
 const barRadius = (style: string): [number, number, number, number] => (style === "square" ? [0, 0, 0, 0] : style === "soft" ? [4, 4, 0, 0] : [10, 10, 0, 0]);
 const barSize = (style: string) => (style === "thin" ? 42 : style === "thick" ? 100 : 76);
@@ -56,7 +57,7 @@ function ChartTooltip({ active, payload, label }: TooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
 
   return (
-    <div className="custom-chart-tooltip">
+    <div className="chart-tooltip">
       <strong>{label}</strong>
       {payload.map((item, index) => (
         <p key={`${item.name}-${index}`}>
@@ -113,23 +114,24 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
     if (deeper && row && x) onDrill(x, row[x]);
   };
 
-  if (data.length === 0) return <p>Sem dados para exibir.</p>;
+  if (data.length === 0) return <p>Sem dados para exibir.{config.reason ? ` ${config.reason}` : ""}</p>;
   if (type !== "table" && (!x || !y)) return <p>Configuração do gráfico incompleta.</p>;
 
   const horizontal = type === "horizontal_bar";
   const round = type === "pie" || type === "donut";
   const wrapperStyle = {
-    width: round ? 1100 : horizontal ? 1200 : Math.max(data.length * 140, 1200),
-    height: horizontal ? Math.max(data.length * 58, 560) : 620,
+    width: "100%",
+    minWidth: round || horizontal ? 300 : Math.min(Math.max(data.length * 56, 320), 1600),
+    height: horizontal ? Math.max(data.length * 46, 340) : round ? 440 : 420,
     backgroundColor: look.chartBackground,
-    borderRadius: 20,
-    padding: 24,
+    borderRadius: 16,
+    padding: 12,
   };
 
   const frame = (chartElement: ReactNode) => (
     <>
       <DrillDownControls hierarchy={drill.hierarchy} path={path} canGoBack={path.length > 0} onBack={onDrillUp} onReset={onDrillReset} />
-      <div className="chart-scroll">
+      <div className="overflow-x-auto rounded-2xl">
         <div style={wrapperStyle}>
           <ResponsiveContainer width="100%" height="100%">
             {chartElement as React.ReactElement}
@@ -143,11 +145,13 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
   const tooltip = <Tooltip content={<ChartTooltip />} />;
   const name = formatColumnLabel(y);
 
+  const edges = type === "line" || type === "area";
   const xAxis = (
     <XAxis
       dataKey={x ?? undefined}
+      padding={edges ? { left: 12, right: 12 } : undefined}
       interval={0}
-      height={115}
+      height={90}
       axisLine={AXIS}
       tickLine={AXIS}
       tick={({ x: tx, y: ty, payload }: TickProps) => (
@@ -173,10 +177,10 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
 
   if (type === "kpi" || operation === "kpi") {
     return (
-      <div className="chart-scroll">
-        <div style={wrapperStyle} className="dashboard-kpi-card">
-          <span>{formatDisplayText(chart.title || formatColumnLabel(y))}</span>
-          <strong>{formatTooltipValue(data[0]?.[y as string])}</strong>
+      <div className="overflow-x-auto rounded-2xl">
+        <div style={wrapperStyle} className="flex flex-col items-center justify-center gap-2 text-center">
+          <span className="text-sm opacity-70">{formatDisplayText(chart.title || formatColumnLabel(y))}</span>
+          <strong className="text-5xl font-bold" style={{ color: look.chartColor }}>{formatTooltipValue(data[0]?.[y as string])}</strong>
         </div>
       </div>
     );
@@ -185,26 +189,26 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
   if (type === "table") {
     const columns = Object.keys(data[0]);
     return (
-      <div className="chart-scroll">
-        <div className="dashboard-table-chart">
-          <table>
-            <thead>
-              <tr>
+      <div className="overflow-x-auto rounded-2xl">
+        <div className="rounded-xl border">
+          <Table>
+            <TableHeader>
+              <TableRow>
                 {columns.map((key) => (
-                  <th key={key}>{formatColumnLabel(key)}</th>
+                  <TableHead key={key}>{formatColumnLabel(key)}</TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {data.map((row, index) => (
-                <tr key={index}>
+                <TableRow key={index}>
                   {columns.map((key) => (
-                    <td key={key}>{String(row[key])}</td>
+                    <TableCell key={key}>{String(row[key])}</TableCell>
                   ))}
-                </tr>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </div>
     );
@@ -239,7 +243,7 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
       <PieChart>
         {tooltip}
         {look.showLegend && <Legend verticalAlign="bottom" height={70} wrapperStyle={{ color: look.xAxisTextColor, fontWeight: 700, fontSize: 13 }} />}
-        <Pie data={data} dataKey={y as string} nameKey={x as string} innerRadius={type === "donut" ? 100 : 0} outerRadius={220} label onClick={drillClick} cursor={cursor}>
+        <Pie data={data} dataKey={y as string} nameKey={x as string} innerRadius={type === "donut" ? "40%" : 0} outerRadius="80%" cy="45%" label onClick={drillClick} cursor={cursor}>
           {data.map((_, index) => (
             <Cell key={`slice-${index}`} fill={pieColor(look, index)} />
           ))}
@@ -262,23 +266,23 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
 
   if (horizontal) {
     return frame(
-      <BarChart data={data} layout="vertical" margin={{ top: 24, right: 55, left: 160, bottom: 40 }}>
+      <BarChart data={data} layout="vertical" margin={{ top: 16, right: 24, left: 8, bottom: 24 }}>
         {grid}
         <XAxis type="number" tick={{ fill: look.xAxisTextColor, fontSize: 12, fontWeight: 700 }} axisLine={AXIS} tickLine={AXIS} />
-        <YAxis dataKey={x as string} type="category" width={165} tick={{ fill: look.yAxisTextColor, fontSize: 12, fontWeight: 700 }} axisLine={AXIS} tickLine={AXIS} />
+        <YAxis dataKey={x as string} type="category" width={120} tick={{ fill: look.yAxisTextColor, fontSize: 12, fontWeight: 700 }} axisLine={AXIS} tickLine={AXIS} />
         {tooltip}
-        <Bar dataKey={y as string} name={name} fill={look.chartColor} radius={[0, 10, 10, 0]} barSize={Math.min(barSize(look.barStyle), 46)} minPointSize={4} onClick={drillClick} cursor={cursor} />
+        <Bar dataKey={y as string} name={name} fill={look.chartColor} radius={[0, 10, 10, 0]} maxBarSize={Math.min(barSize(look.barStyle), 46)} minPointSize={4} onClick={drillClick} cursor={cursor} />
       </BarChart>,
     );
   }
 
   return frame(
-    <BarChart data={data} margin={MARGIN} barCategoryGap="20%">
+    <BarChart data={data} margin={MARGIN} barCategoryGap="12%">
       {grid}
       {xAxis}
       {yAxis()}
       {tooltip}
-      <Bar dataKey={y as string} name={name} fill={look.chartColor} radius={barRadius(look.barStyle)} barSize={barSize(look.barStyle)} minPointSize={4} onClick={drillClick} cursor={cursor} />
+      <Bar dataKey={y as string} name={name} fill={look.chartColor} radius={barRadius(look.barStyle)} maxBarSize={barSize(look.barStyle)} minPointSize={4} onClick={drillClick} cursor={cursor} />
     </BarChart>,
   );
 }

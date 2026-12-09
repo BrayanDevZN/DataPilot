@@ -66,7 +66,7 @@ async def lookup_user(current_user: CurrentUser, aside: AsideDep, username: str 
     found = await aside.get_user_by_username(username.strip().lstrip("@").lower())
     if found is None or found["user_id"] == current_user["user_id"]:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    return found
+    return {key: found[key] for key in ("user_id", "name", "username", "profile_image")}
 
 
 @router.patch("/", response_model=UserResponse)

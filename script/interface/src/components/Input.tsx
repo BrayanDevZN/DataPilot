@@ -1,14 +1,21 @@
-import type { InputHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
+import { useId } from "react";
 
-interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "className"> {
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input as UiInput } from "@/components/ui/input";
+
+interface InputProps extends ComponentProps<typeof UiInput> {
   label: string;
 }
 
-export default function Input({ label, type = "text", ...rest }: InputProps) {
+export default function Input({ label, id, ...rest }: InputProps) {
+  const generated = useId();
+  const inputId = id ?? generated;
+
   return (
-    <div className="input-group">
-      <label>{label}</label>
-      <input type={type} {...rest} />
-    </div>
+    <Field>
+      <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
+      <UiInput id={inputId} {...rest} />
+    </Field>
   );
 }

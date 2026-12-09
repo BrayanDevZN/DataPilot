@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
-import AuthLayout from "../components/AuthLayout";
-import Input from "../components/Input";
-import Button from "../components/Button";
+import AuthLayout from "@/components/AuthLayout";
+import Button from "@/components/Button";
+import FormMessage from "@/components/FormMessage";
+import Input from "@/components/Input";
+import { FieldGroup } from "@/components/ui/field";
 
 import { createUser } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
@@ -43,21 +45,16 @@ export default function RegisterCode() {
 
   return (
     <AuthLayout title="Confirmar cadastro" subtitle="Digite o código de 6 dígitos enviado para seu email.">
-      <form className="code-form" onSubmit={handleCreate}>
-        <Input
-          label="Código"
-          inputMode="numeric"
-          maxLength={6}
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder="Digite o código"
-        />
+      <form onSubmit={handleCreate}>
+        <FieldGroup>
+          <Input label="Código" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} placeholder="000000" className="text-center text-xl tracking-[0.5em]" autoFocus />
 
-        {error && <p className="error-message">{error}</p>}
+          <FormMessage error={error} />
 
-        <Button type="submit" disabled={loading}>
-          {loading ? "Criando conta..." : "Criar conta"}
-        </Button>
+          <Button type="submit" size="lg" loading={loading}>
+            {loading ? "Criando conta..." : "Criar conta"}
+          </Button>
+        </FieldGroup>
       </form>
     </AuthLayout>
   );

@@ -3,7 +3,7 @@
 from fastapi import APIRouter, HTTPException, Query, status
 
 from script.backend.dependencies import AsideDep, CurrentUser
-from script.backend.handles.owned import accessible_dashboard, not_found, owned_dashboard, owned_data_source
+from script.backend.handles.owned import accessible_dashboard, not_found, notify, owned_dashboard, owned_data_source
 from script.backend.repository.aside.manage import Aside
 from script.backend.schema.module import DashboardCreate, DashboardUpdate, DeleteResponse, ItemList
 
@@ -40,7 +40,12 @@ async def create_dashboard(data: DashboardCreate, current_user: CurrentUser, asi
     await _validate_source(aside, payload.get("data_source_id"), current_user["user_id"])
 
     payload["user_id"] = current_user["user_id"]
-    return await aside.create_dashboard(payload)
+    dashboard = await aside.create_dashboard(payload)
+    await notify(
+        aside, current_user["user_id"], f'Dashboard "{dashboard["title"]}" criado.', "dashboard_created",
+        dashboard_id=dashboard["id"],
+    )
+    return dashboard
 
 
 @router.get("/shared")

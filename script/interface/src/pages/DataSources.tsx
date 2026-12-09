@@ -1,17 +1,36 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import toast from "react-hot-toast";
-import { Database, FileSpreadsheet, Plus, RefreshCcw, Trash2, UploadCloud } from "lucide-react";
+import { toast } from "sonner";
+import { Database, FileSpreadsheet, Play, Plus, RefreshCcw, Server, Trash2, UploadCloud } from "lucide-react";
 
-import AppLayout from "../components/AppLayout";
-import Loading from "../components/Loading";
+import Button from "@/components/Button";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import Loading from "@/components/Loading";
+import { Reveal } from "@/components/motion/Reveal";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import {
   createFileDataSource,
+  createSqlDataSource,
   deleteDataSource,
+  emptyConnection,
+  executeSqlDataSource,
   getDataSource,
   getDataSources,
   getLinkedDashboards,
+  parseDatabaseUrl,
   replaceDataSourceFile,
   updateDataSource,
+  updateSqlDataSource,
+  type DatabaseConnection,
 } from "../api/dataSources";
 import { refreshDashboard } from "../api/dashboards";
 import type { Dashboard, DataSource } from "../types";
@@ -21,7 +40,8 @@ import { errorMessage } from "../utils/errors";
 const ROWS_STEP = 25;
 const FILE_TYPES = ".csv,.xlsx,.xls,.json,.parquet";
 
-const describe = (source: DataSource) => `Arquivo - ${source.file_name || "Arquivo"}`;
+const isDatabase = (source: DataSource) => source.source_type === "database";
+const describe = (source: DataSource) => (isDatabase(source) ? "Banco de dados - PostgreSQL" : `Arquivo - ${source.file_name || "Arquivo"}`);
 
 const refreshNotice = (days: string) =>
   days ? `A cada ${days} dia${Number(days) === 1 ? "" : "s"}, esta fonte será consultada de novo.` : "";
@@ -44,23 +64,78 @@ function SourceFields({ fileLabel, file, onFile, days, onDays }: SourceFieldsPro
   const notice = refreshNotice(days);
 
   return (
-    <>
-      <label className="settings-label">
-        {fileLabel}
-        <label className="custom-file-upload">
-          <input type="file" accept={FILE_TYPES} onChange={(event) => onFile(event.target.files?.[0] ?? null)} />
-          <UploadCloud size={18} />
-          <span>{file ? file.name : "Selecionar arquivo"}</span>
+    <FieldGroup>
+      <Field>
+        <FieldLabel>{fileLabel}</FieldLabel>
+        <label className="hover:border-primary hover:bg-primary/5 flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed p-4 transition-colors">
+          <input type="file" accept={FILE_TYPES} onChange={(event) => onFile(event.target.files?.[0] ?? null)} className="sr-only" />
+          <UploadCloud className="text-primary size-6 shrink-0" />
+          <span className="flex min-w-0 flex-col">
+            <strong className="truncate text-sm">{file ? file.name : "Selecionar arquivo"}</strong>
+            <small className="text-muted-foreground">CSV, XLSX, XLS, JSON ou Parquet (até 25 MB)</small>
+          </span>
         </label>
-      </label>
+      </Field>
 
-      <label className="settings-label">
-        Dias de atualização
-        <input type="number" min="1" value={days} onChange={(event) => onDays(event.target.value)} placeholder="Ex: 7 (vazio = manual)" />
-      </label>
+      <Field>
+        <FieldLabel htmlFor="days">Dias de atualização</FieldLabel>
+        <Input id="days" type="number" min="1" value={days} onChange={(event) => onDays(event.target.value)} placeholder="Ex: 7 (vazio = manual)" />
+        {notice && <FieldDescription>{notice}</FieldDescription>}
+      </Field>
+    </FieldGroup>
+  );
+}
 
-      {notice && <p className="source-refresh-notice">{notice}</p>}
-    </>
+interface DatabaseFieldsProps {
+  connection: DatabaseConnection;
+  onConnection: (connection: DatabaseConnection) => void;
+  query: string;
+  onQuery: (value: string) => void;
+  days: string;
+  onDays: (value: string) => void;
+}
+
+function DatabaseFields({ connection, onConnection, query, onQuery, days, onDays }: DatabaseFieldsProps) {
+  const set = (key: keyof DatabaseConnection) => (event: { target: { value: string } }) => onConnection({ ...connection, [key]: event.target.value });
+  const notice = refreshNotice(days);
+
+  return (
+    <FieldGroup>
+      <div className="grid grid-cols-[1fr_6rem] gap-3">
+        <Field>
+          <FieldLabel htmlFor="db-host">Host</FieldLabel>
+          <Input id="db-host" value={connection.host} onChange={set("host")} placeholder="localhost" />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="db-port">Porta</FieldLabel>
+          <Input id="db-port" value={connection.port} onChange={set("port")} inputMode="numeric" />
+        </Field>
+      </div>
+      <Field>
+        <FieldLabel htmlFor="db-name">Banco</FieldLabel>
+        <Input id="db-name" value={connection.database} onChange={set("database")} placeholder="meu_banco" />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field>
+          <FieldLabel htmlFor="db-user">Usuário</FieldLabel>
+          <Input id="db-user" value={connection.username} onChange={set("username")} autoComplete="off" />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="db-pass">Senha</FieldLabel>
+          <Input id="db-pass" type="password" value={connection.password} onChange={set("password")} autoComplete="new-password" />
+        </Field>
+      </div>
+      <Field>
+        <FieldLabel htmlFor="db-query">Consulta SQL</FieldLabel>
+        <Textarea id="db-query" value={query} onChange={(event) => onQuery(event.target.value)} placeholder="SELECT * FROM vendas" rows={4} className="font-mono text-sm" />
+        <FieldDescription>Somente leitura: uma única consulta SELECT (até 50.000 linhas).</FieldDescription>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="db-days">Dias de atualização</FieldLabel>
+        <Input id="db-days" type="number" min="1" value={days} onChange={(event) => onDays(event.target.value)} placeholder="Ex: 7 (vazio = manual)" />
+        {notice && <FieldDescription>{notice}</FieldDescription>}
+      </Field>
+    </FieldGroup>
   );
 }
 
@@ -73,6 +148,9 @@ export default function DataSources() {
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [days, setDays] = useState("");
+  const [kind, setKind] = useState<"file" | "database">("file");
+  const [connection, setConnection] = useState<DatabaseConnection>(emptyConnection);
+  const [query, setQuery] = useState("");
   const [linked, setLinked] = useState<Dashboard[]>([]);
 
   const [loadingList, setLoadingList] = useState(false);
@@ -110,25 +188,39 @@ export default function DataSources() {
     setName("");
     setFile(null);
     setDays("");
+    setKind("file");
+    setConnection(emptyConnection());
+    setQuery("");
     setLinked([]);
   }
+
+  const connectionReady = connection.host.trim() && connection.database.trim() && connection.username.trim() && query.trim();
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return toast.error("Digite um nome para a fonte.");
-    if (!file) return toast.error("Selecione um arquivo.");
+    if (kind === "file" && !file) return toast.error("Selecione um arquivo.");
+    if (kind === "database" && !connectionReady) return toast.error("Preencha host, banco, usuário e a consulta SQL.");
 
     setBusy("create");
     try {
-      let source = await createFileDataSource(name.trim(), file);
       const interval = parseDays(days);
-      if (interval) source = { ...source, ...(await updateDataSource(source.id, { refresh_interval_days: interval })) };
+      let source: DataSource;
+      if (kind === "database") {
+        source = await createSqlDataSource(name.trim(), { connection, query: query.trim(), refreshIntervalDays: interval });
+      } else {
+        source = await createFileDataSource(name.trim(), file as File);
+        if (interval) source = { ...source, ...(await updateDataSource(source.id, { refresh_interval_days: interval })) };
+      }
 
       setDataSources((prev) => [source, ...prev]);
       setModal(null);
       setName("");
       setFile(null);
       setDays("");
+      setKind("file");
+      setConnection(emptyConnection());
+      setQuery("");
       await open(source.id);
       toast.success("Fonte criada com sucesso.");
     } catch (err) {
@@ -142,12 +234,17 @@ export default function DataSources() {
     if (!selected) return;
     setFile(null);
     setDays(selected.refresh_interval_days ? String(selected.refresh_interval_days) : "");
+    if (isDatabase(selected)) {
+      setConnection(parseDatabaseUrl(selected.connection_config.database_url));
+      setQuery(selected.sql_query ?? "");
+    }
     setModal("update");
   }
 
   /** The new file (if any) replaces the data; the interval changes on its own. */
   async function saveSource(): Promise<DataSource | null> {
     if (!selected) return null;
+    if (isDatabase(selected)) return updateSqlDataSource(selected.id, { connection, query: query.trim(), refreshIntervalDays: parseDays(days) });
     let source = file ? await replaceDataSourceFile(selected.id, file) : selected;
     const interval = parseDays(days);
     if (interval !== source.refresh_interval_days) source = { ...source, ...(await updateDataSource(source.id, { refresh_interval_days: interval })) };
@@ -166,12 +263,14 @@ export default function DataSources() {
   async function handleUpdate(event: FormEvent) {
     event.preventDefault();
     if (!selected) return;
-    if (!file && parseDays(days) === selected.refresh_interval_days) return toast.error("Nada para atualizar.");
+    const database = isDatabase(selected);
+    if (database && !connectionReady) return toast.error("Preencha host, banco, usuário e a consulta SQL.");
+    if (!database && !file && parseDays(days) === selected.refresh_interval_days) return toast.error("Nada para atualizar.");
 
     setBusy("update");
     try {
-      // new data only matters to dashboards when the file changed
-      const dashboards = file ? await getLinkedDashboards(selected.id) : [];
+      // new data only matters to dashboards when the file changed (a database source is always read again)
+      const dashboards = file || database ? await getLinkedDashboards(selected.id) : [];
       if (dashboards.length > 0) {
         setLinked(dashboards);
         setModal("linked");
@@ -205,6 +304,22 @@ export default function DataSources() {
     }
   }
 
+  /** Reads the database again with the saved query and replaces the data of the source. */
+  async function runQuery() {
+    if (!selected) return;
+    setBusy("run");
+    try {
+      const source = await executeSqlDataSource(selected.id);
+      setDataSources((prev) => prev.map((item) => (item.id === source.id ? { ...item, ...source, file_data: undefined } : item)));
+      await open(source.id);
+      toast.success("Consulta executada e dados atualizados.");
+    } catch (err) {
+      toast.error(errorMessage(err, "Erro ao executar a consulta."));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function confirmDelete() {
     if (!selected) return;
     setBusy("delete");
@@ -226,286 +341,280 @@ export default function DataSources() {
   const previewColumns = previewRows.length > 0 ? Object.keys(previewRows[0]) : [];
 
   return (
-    <AppLayout>
-      <main className="data-sources-page">
-        <section className="data-sources-header">
-          <div>
-            <span className="data-sources-eyebrow">
-              <Database size={18} />
-              Fontes de Dados
-            </span>
-
-            <h1>Gerencie suas fontes de dados</h1>
-
-            <p>Adicione planilhas, atualize arquivos existentes e reutilize as mesmas fontes para criar vários dashboards.</p>
-          </div>
-
-          <div className="data-sources-actions">
-            <button type="button" className="data-source-secondary-button" onClick={openUpdate} disabled={!selected}>
-              <RefreshCcw size={18} />
-              Atualizar fonte
-            </button>
-
-            <button type="button" className="data-source-primary-button" onClick={() => setModal("create")}>
-              <Plus size={18} />
-              Adicionar fonte
-            </button>
-          </div>
-        </section>
-
-        {error && <p className="error-message">{error}</p>}
-
-        <section className="data-sources-layout">
-          <aside className="data-sources-panel">
-            <div className="data-sources-panel-top">
-              <h2>Suas fontes</h2>
-              <span>{dataSources.length}</span>
+    <div className="mx-auto flex max-w-7xl flex-col gap-5">
+      <Reveal>
+        <Card className="glass relative overflow-hidden">
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-cyan-400/10 to-transparent" />
+          <CardHeader className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-1.5">
+              <Badge variant="secondary" className="w-fit gap-1.5">
+                <Database /> Fontes de Dados
+              </Badge>
+              <CardTitle className="text-2xl sm:text-3xl">Gerencie suas fontes de dados</CardTitle>
+              <CardDescription>Adicione planilhas ou consultas SQL, atualize as fontes existentes e reutilize as mesmas fontes em vários dashboards.</CardDescription>
             </div>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={openUpdate} disabled={!selected}>
+                <RefreshCcw data-icon="inline-start" /> Atualizar
+              </Button>
+              <Button onClick={() => setModal("create")}>
+                <Plus data-icon="inline-start" /> Adicionar fonte
+              </Button>
+            </div>
+          </CardHeader>
+        </Card>
+      </Reveal>
 
-            <div className="data-sources-list">
-              {loadingList ? (
-                <Loading compact label="Carregando fontes" description="Sincronizando seus arquivos." />
-              ) : dataSources.length === 0 ? (
-                <p className="data-source-empty">Nenhuma fonte cadastrada ainda.</p>
-              ) : (
-                dataSources.map((source) => (
-                  <button
-                    key={source.id}
-                    type="button"
-                    className={`data-source-item ${selected?.id === source.id ? "is-active" : ""}`}
-                    onClick={() => open(source.id)}
-                  >
-                    <FileSpreadsheet size={18} />
+      {error && <p className="text-destructive text-sm">{error}</p>}
 
-                    <span>
-                      <strong>{source.name}</strong>
-                      <small>{describe(source)}</small>
-                    </span>
-                  </button>
-                ))
+      <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
+        <Reveal delay={0.1}>
+          <Card className="glass lg:sticky lg:top-20">
+            <CardHeader className="flex-row items-center justify-between">
+              <CardTitle>Suas fontes</CardTitle>
+              <Badge variant="secondary">{dataSources.length}</Badge>
+            </CardHeader>
+            <CardContent>
+              <ScrollArea className="max-h-72 lg:max-h-[60svh]">
+                <div className="flex flex-col gap-2 pr-2">
+                  {loadingList ? (
+                    <Loading compact label="Carregando fontes" />
+                  ) : dataSources.length === 0 ? (
+                    <p className="text-muted-foreground py-4 text-center text-sm">Nenhuma fonte cadastrada ainda.</p>
+                  ) : (
+                    dataSources.map((source) => (
+                      <button
+                        key={source.id}
+                        type="button"
+                        onClick={() => open(source.id)}
+                        className={cn("hover:bg-accent flex items-center gap-3 rounded-xl border p-3 text-left transition-all hover:translate-x-0.5", selected?.id === source.id && "border-primary bg-primary/10 ring-primary/30 ring-2")}
+                      >
+                        {isDatabase(source) ? <Server className="text-primary size-5 shrink-0" /> : <FileSpreadsheet className="text-primary size-5 shrink-0" />}
+                        <span className="flex min-w-0 flex-col">
+                          <strong className="truncate text-sm">{source.name}</strong>
+                          <small className="text-muted-foreground truncate">{describe(source)}</small>
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </ScrollArea>
+            </CardContent>
+          </Card>
+        </Reveal>
+
+        <Reveal delay={0.15}>
+          {!selected ? (
+            <Empty className="glass h-full min-h-72">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Database />
+                </EmptyMedia>
+                <EmptyTitle>Selecione uma fonte</EmptyTitle>
+                <EmptyDescription>Escolha uma fonte na lista ou adicione uma nova planilha para começar.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <div className="flex min-w-0 flex-col gap-5">
+              <Card className="glass">
+                <CardHeader className="flex-row items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <CardTitle className="truncate text-xl">{selected.name}</CardTitle>
+                    <CardDescription>{describe(selected)}</CardDescription>
+                  </div>
+                  <div className="flex gap-2">
+                    {isDatabase(selected) && (
+                      <Button variant="outline" size="sm" onClick={runQuery} loading={busy === "run"} disabled={!!busy}>
+                        <Play data-icon="inline-start" /> {busy === "run" ? "Executando..." : "Executar consulta"}
+                      </Button>
+                    )}
+                    <Button variant="destructive" size="sm" onClick={() => setModal("delete")}>
+                      <Trash2 data-icon="inline-start" /> Excluir
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  {[
+                    ["Linhas", selected.row_count || 0],
+                    ["Colunas", selected.column_count || 0],
+                    [isDatabase(selected) ? "Tipo" : "Arquivo", isDatabase(selected) ? "PostgreSQL" : selected.file_name || "Arquivo"],
+                    ["Atualização", selected.refresh_interval_days ? `${selected.refresh_interval_days} dia${selected.refresh_interval_days === 1 ? "" : "s"}` : "Manual"],
+                  ].map(([label, value]) => (
+                    <div key={label} className="bg-muted/50 flex min-w-0 flex-col rounded-xl p-3">
+                      <span className="text-muted-foreground text-xs">{label}</span>
+                      <strong className="truncate text-lg">{value}</strong>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              {isDatabase(selected) && selected.sql_query && (
+                <Card className="glass">
+                  <CardHeader>
+                    <CardTitle>Consulta SQL salva</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <pre className="bg-muted/50 max-h-48 overflow-auto rounded-lg p-3 font-mono text-sm whitespace-pre-wrap">{selected.sql_query}</pre>
+                  </CardContent>
+                </Card>
               )}
-            </div>
-          </aside>
 
-          <section className="data-source-content">
-            {!selected ? (
-              <div className="data-source-empty-state">
-                <Database size={46} />
-                <h2>Selecione uma fonte</h2>
-                <p>Escolha uma fonte na lista ou adicione uma nova planilha para começar.</p>
-              </div>
-            ) : (
-              <>
-                <div className="data-source-details-card">
-                  <div>
-                    <h2>{selected.name}</h2>
-                    <p>{describe(selected)}</p>
-                  </div>
-
-                  <button type="button" className="data-source-danger-button" onClick={() => setModal("delete")}>
-                    <Trash2 size={18} />
-                    Excluir
-                  </button>
-                </div>
-
-                <div className="data-source-stats">
-                  <div>
-                    <span>Linhas</span>
-                    <strong>{selected.row_count || 0}</strong>
-                  </div>
-
-                  <div>
-                    <span>Colunas</span>
-                    <strong>{selected.column_count || 0}</strong>
-                  </div>
-
-                  <div>
-                    <span>Arquivo</span>
-                    <strong>{selected.file_name || "Arquivo"}</strong>
-                  </div>
-                  <div>
-                    <span>Atualização</span>
-                    <strong>
-                      {selected.refresh_interval_days
-                        ? `${selected.refresh_interval_days} dia${selected.refresh_interval_days === 1 ? "" : "s"}`
-                        : "Manual"}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="data-source-preview-card">
-                  <div className="data-source-preview-header">
-                    <h3>Prévia dos dados</h3>
-                    <span>
-                      Mostrando {previewRows.length} de {allRows.length} linhas
-                    </span>
-                  </div>
-
+              <Card className="glass">
+                <CardHeader className="flex-row items-center justify-between gap-2">
+                  <CardTitle>Prévia dos dados</CardTitle>
+                  <span className="text-muted-foreground text-xs">
+                    {previewRows.length} de {allRows.length} linhas
+                  </span>
+                </CardHeader>
+                <CardContent>
                   {previewRows.length === 0 ? (
-                    <p className="data-source-empty">Nenhum dado disponível para visualização.</p>
+                    <p className="text-muted-foreground text-sm">Nenhum dado disponível para visualização.</p>
                   ) : (
                     <>
-                      <div className="data-source-table-scroll">
-                        <table className="data-source-table">
-                          <thead>
-                            <tr>
+                      <div className="max-h-[50svh] overflow-auto rounded-lg border">
+                        <Table>
+                          <TableHeader className="bg-muted/60 sticky top-0">
+                            <TableRow>
                               {previewColumns.map((column) => (
-                                <th key={column}>{column}</th>
+                                <TableHead key={column}>{column}</TableHead>
                               ))}
-                            </tr>
-                          </thead>
-
-                          <tbody>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
                             {previewRows.map((row, index) => (
-                              <tr key={index}>
+                              <TableRow key={index}>
                                 {previewColumns.map((column) => (
-                                  <td key={column}>{row[column] === null || row[column] === undefined ? "-" : String(row[column])}</td>
+                                  <TableCell key={column} className="max-w-56 truncate">
+                                    {row[column] === null || row[column] === undefined ? "-" : String(row[column])}
+                                  </TableCell>
                                 ))}
-                              </tr>
+                              </TableRow>
                             ))}
-                          </tbody>
-                        </table>
+                          </TableBody>
+                        </Table>
                       </div>
 
                       {previewRows.length < allRows.length && (
-                        <div className="data-source-load-more">
-                          <button type="button" onClick={() => setVisibleRows((current) => current + ROWS_STEP)}>
+                        <div className="mt-3 flex justify-center">
+                          <Button variant="outline" size="sm" onClick={() => setVisibleRows((current) => current + ROWS_STEP)}>
                             Ver mais
-                          </button>
+                          </Button>
                         </div>
                       )}
                     </>
                   )}
-                </div>
-              </>
-            )}
-          </section>
-        </section>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </Reveal>
+      </div>
 
-        {modal === "create" && (
-          <div className="modal-overlay">
-            <form className="modal-card modal-card-wide" onSubmit={handleCreate}>
-              <div className="modal-icon">
-                <UploadCloud size={22} />
-              </div>
-
-              <h2>Adicionar fonte</h2>
-              <p>Escolha um nome e envie um arquivo CSV, XLSX, JSON ou Parquet.</p>
-
-              <label className="settings-label">
-                Nome da fonte
-                <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex: Marketing 2026" autoFocus />
-              </label>
-
+      <Dialog open={modal === "create"} onOpenChange={(open) => !open && closeModal()}>
+        <DialogContent className="sm:max-w-lg">
+          <form onSubmit={handleCreate} className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle>Adicionar fonte</DialogTitle>
+              <DialogDescription>Envie um arquivo (CSV, XLSX, JSON ou Parquet) ou conecte um banco PostgreSQL.</DialogDescription>
+            </DialogHeader>
+            <ToggleGroup type="single" variant="outline" value={kind} onValueChange={(value) => value && setKind(value as "file" | "database")} className="w-full">
+              <ToggleGroupItem value="file" className="flex-1 gap-2">
+                <FileSpreadsheet /> Arquivo
+              </ToggleGroupItem>
+              <ToggleGroupItem value="database" className="flex-1 gap-2">
+                <Server /> Banco de dados
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <Field>
+              <FieldLabel htmlFor="source-name">Nome da fonte</FieldLabel>
+              <Input id="source-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex: Marketing 2026" autoFocus />
+            </Field>
+            {kind === "file" ? (
               <SourceFields fileLabel="Arquivo" file={file} onFile={setFile} days={days} onDays={setDays} />
-
-              <div className="modal-actions">
-                <button type="button" className="modal-cancel" onClick={closeModal} disabled={!!busy}>
-                  Cancelar
-                </button>
-
-                <button type="submit" className="modal-confirm" disabled={!!busy}>
-                  {busy === "create" ? "Salvando..." : "Salvar fonte"}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {modal === "update" && (
-          <div className="modal-overlay">
-            <form className="modal-card modal-card-wide" onSubmit={handleUpdate}>
-              <div className="modal-icon">
-                <RefreshCcw size={22} />
-              </div>
-
-              <h2>Atualizar fonte</h2>
-
-              <p>
-                Envie uma nova planilha para substituir os dados de <strong>{selected?.name}</strong>.
-              </p>
-
-              <SourceFields fileLabel="Nova planilha" file={file} onFile={setFile} days={days} onDays={setDays} />
-
-              <div className="modal-actions">
-                <button type="button" className="modal-cancel" onClick={closeModal} disabled={!!busy}>
-                  Cancelar
-                </button>
-
-                <button type="submit" className="modal-confirm" disabled={!!busy}>
-                  {busy === "update" ? "Verificando..." : "Continuar"}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {modal === "linked" && (
-          <div className="modal-overlay">
-            <div className="modal-card modal-card-wide">
-              <div className="modal-icon">
-                <RefreshCcw size={22} />
-              </div>
-
-              <h2>Atualizar dashboards vinculados?</h2>
-
-              <p>
-                Essa fonte está ligada a <strong>{linked.length}</strong> dashboard{linked.length === 1 ? "" : "s"}. Ao atualizar todos, as análises serão
-                refeitas usando o mesmo prompt de cada dashboard.
-              </p>
-
-              <div className="linked-dashboard-list">
-                {linked.map((dashboard) => (
-                  <div key={dashboard.id} className="linked-dashboard-item">
-                    <strong>{dashboard.title}</strong>
-                    <small>{dashboard.prompt}</small>
-                  </div>
-                ))}
-              </div>
-
-              <div className="modal-actions">
-                <button type="button" className="modal-cancel" onClick={() => updateAndRefresh(false)} disabled={!!busy}>
-                  {busy === "update" ? "Atualizando fonte..." : "Atualizar só a fonte"}
-                </button>
-
-                <button type="button" className="modal-confirm" onClick={() => updateAndRefresh(true)} disabled={!!busy}>
-                  {busy === "refresh" ? "Atualizando dashboards..." : "Atualizar tudo"}
-                </button>
-              </div>
-
-              <button type="button" className="modal-link-button" onClick={closeModal} disabled={!!busy}>
+            ) : (
+              <DatabaseFields connection={connection} onConnection={setConnection} query={query} onQuery={setQuery} days={days} onDays={setDays} />
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={closeModal} disabled={!!busy}>
                 Cancelar
-              </button>
+              </Button>
+              <Button type="submit" loading={busy === "create"}>
+                {busy === "create" ? "Salvando..." : "Salvar fonte"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={modal === "update"} onOpenChange={(open) => !open && closeModal()}>
+        <DialogContent className="sm:max-w-lg">
+          <form onSubmit={handleUpdate} className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle>Atualizar fonte</DialogTitle>
+              <DialogDescription>
+                {selected && isDatabase(selected) ? "Altere a conexão ou a consulta de " : "Envie uma nova planilha para substituir os dados de "}
+                <strong>{selected?.name}</strong>.
+              </DialogDescription>
+            </DialogHeader>
+            {selected && isDatabase(selected) ? (
+              <DatabaseFields connection={connection} onConnection={setConnection} query={query} onQuery={setQuery} days={days} onDays={setDays} />
+            ) : (
+              <SourceFields fileLabel="Nova planilha" file={file} onFile={setFile} days={days} onDays={setDays} />
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={closeModal} disabled={!!busy}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={busy === "update"}>
+                {busy === "update" ? "Verificando..." : "Continuar"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={modal === "linked"} onOpenChange={(open) => !open && closeModal()}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Atualizar dashboards vinculados?</DialogTitle>
+            <DialogDescription>
+              Essa fonte está ligada a <strong>{linked.length}</strong> dashboard{linked.length === 1 ? "" : "s"}. Ao atualizar todos, as análises serão refeitas com o mesmo prompt de cada um.
+            </DialogDescription>
+          </DialogHeader>
+          <ScrollArea className="max-h-48">
+            <div className="flex flex-col gap-2">
+              {linked.map((dashboard) => (
+                <div key={dashboard.id} className="flex flex-col rounded-lg border p-3">
+                  <strong className="text-sm">{dashboard.title}</strong>
+                  <small className="text-muted-foreground line-clamp-2">{dashboard.prompt}</small>
+                </div>
+              ))}
             </div>
-          </div>
-        )}
+          </ScrollArea>
+          <DialogFooter className="flex-col gap-2 sm:flex-row">
+            <Button variant="ghost" onClick={closeModal} disabled={!!busy}>
+              Cancelar
+            </Button>
+            <Button variant="outline" onClick={() => updateAndRefresh(false)} loading={busy === "update"} disabled={!!busy}>
+              Atualizar só a fonte
+            </Button>
+            <Button onClick={() => updateAndRefresh(true)} loading={busy === "refresh"} disabled={!!busy}>
+              {busy === "refresh" ? "Atualizando dashboards..." : "Atualizar tudo"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-        {modal === "delete" && (
-          <div className="modal-overlay">
-            <div className="modal-card">
-              <div className="modal-icon modal-icon-danger">
-                <Trash2 size={22} />
-              </div>
-
-              <h2>Excluir fonte</h2>
-
-              <p>
-                Tem certeza que deseja excluir <strong>{selected?.name}</strong>?
-              </p>
-
-              <div className="modal-actions">
-                <button type="button" className="modal-cancel" onClick={closeModal} disabled={!!busy}>
-                  Cancelar
-                </button>
-
-                <button type="button" className="delete-confirm-button" onClick={confirmDelete} disabled={!!busy}>
-                  {busy === "delete" ? "Excluindo..." : "Excluir"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </main>
-    </AppLayout>
+      <ConfirmDialog
+        open={modal === "delete"}
+        title="Excluir fonte"
+        description={<>Tem certeza que deseja excluir <strong>{selected?.name}</strong>?</>}
+        confirmLabel="Excluir"
+        destructive
+        loading={busy === "delete"}
+        onConfirm={confirmDelete}
+        onCancel={closeModal}
+      />
+    </div>
   );
 }

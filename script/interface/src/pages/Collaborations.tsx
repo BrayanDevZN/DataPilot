@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import { Check, Search, Share2, Trash2, UsersRound, X } from "lucide-react";
 
-import AppLayout from "../components/AppLayout";
-import Loading from "../components/Loading";
-import ProfileAvatar from "../components/ProfileAvatar";
+import Button from "@/components/Button";
+import Loading from "@/components/Loading";
+import { Reveal } from "@/components/motion/Reveal";
+import ProfileAvatar from "@/components/ProfileAvatar";
+import { Badge } from "@/components/ui/badge";
+import { Button as UiButton } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { deleteCollaboration, getCollaborations, lookupUser, respondInvitation, shareDashboard, updateCollaboration } from "../api/collaborations";
 import { getDashboards, getSharedDashboards } from "../api/dashboards";
 import { useAuth } from "../auth/AuthContext";
@@ -108,171 +117,218 @@ export default function Collaborations() {
     setSearching(false);
   }
 
+  const permissionSelect = (value: Permission, onChange: (value: Permission) => void) => (
+    <Select value={value} onValueChange={(next) => onChange(next as Permission)}>
+      <SelectTrigger className="w-44">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {PERMISSIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  );
+
   return (
-    <AppLayout>
-      <main className="collaborations-page">
-        <section className="collaborations-hero">
-          <div>
-            <span>
-              <UsersRound size={17} /> Colaborações
-            </span>
-            <h1>Compartilhe análises com sua equipe</h1>
-            <p>Encontre pessoas pelo nome de usuário e escolha exatamente o que elas podem fazer.</p>
-          </div>
-          <Share2 size={42} />
-        </section>
+    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+      <Reveal>
+        <Card className="glass relative overflow-hidden">
+          <div className="from-primary/15 pointer-events-none absolute inset-0 bg-gradient-to-r to-transparent" />
+          <CardHeader className="relative">
+            <Badge variant="secondary" className="w-fit gap-1.5">
+              <UsersRound /> Colaborações
+            </Badge>
+            <CardTitle className="text-2xl sm:text-3xl">Compartilhe análises com sua equipe</CardTitle>
+            <CardDescription>Encontre pessoas pelo nome de usuário e escolha exatamente o que elas podem fazer.</CardDescription>
+          </CardHeader>
+        </Card>
+      </Reveal>
 
-        {loading ? (
-          <Loading label="Carregando colaborações" />
-        ) : (
-          <section className="collaborations-grid">
-            <div className="collaboration-card">
-              <h2>Novo convite</h2>
-              <form onSubmit={handleShare}>
-                <label>
-                  Dashboard
-                  <select value={selectedDashboardId} onChange={(event) => setSelectedDashboardId(event.target.value)}>
-                    <option value="">Selecione um dashboard</option>
-                    {dashboards.map((dashboard) => (
-                      <option key={dashboard.id} value={dashboard.id}>
-                        {dashboard.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+      {loading ? (
+        <Loading label="Carregando colaborações" />
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Reveal delay={0.1}>
+            <Card className="glass h-full">
+              <CardHeader>
+                <CardTitle>Novo convite</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleShare}>
+                  <FieldGroup>
+                    <Field>
+                      <FieldLabel>Dashboard</FieldLabel>
+                      <Select value={selectedDashboardId} onValueChange={setSelectedDashboardId}>
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Selecione um dashboard" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {dashboards.map((dashboard) => (
+                              <SelectItem key={dashboard.id} value={String(dashboard.id)}>
+                                {dashboard.title}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </Field>
 
-                <label>
-                  Nome de usuário
-                  <div className="collaboration-search">
-                    <Search size={17} />
-                    <input
-                      value={query}
-                      onChange={(event) => {
-                        setQuery(event.target.value);
-                        setSelectedUser(null);
-                        setNotFound(false);
-                      }}
-                      placeholder="@usuario"
-                    />
-                  </div>
-                </label>
+                    <Field>
+                      <FieldLabel htmlFor="lookup">Nome de usuário</FieldLabel>
+                      <InputGroup>
+                        <InputGroupAddon>
+                          <Search />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          id="lookup"
+                          value={query}
+                          onChange={(event) => {
+                            setQuery(event.target.value);
+                            setSelectedUser(null);
+                            setNotFound(false);
+                          }}
+                          placeholder="@usuario"
+                        />
+                      </InputGroup>
+                      {searching && <p className="text-muted-foreground text-sm">Buscando perfil...</p>}
+                      {notFound && !searching && <p className="text-muted-foreground text-sm">Nenhum perfil encontrado.</p>}
+                    </Field>
 
-                {searching && <p className="collaboration-empty">Buscando perfil...</p>}
-                {notFound && !searching && <p className="collaboration-empty">Nenhum perfil encontrado.</p>}
+                    {selectedUser && (
+                      <div className="bg-primary/10 flex items-center gap-3 rounded-xl border p-3">
+                        <ProfileAvatar image={selectedUser.profile_image} name={selectedUser.name} size="large" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <strong className="truncate">{selectedUser.name}</strong>
+                          <small className="text-muted-foreground">@{selectedUser.username}</small>
+                        </span>
+                        <UiButton type="button" variant="ghost" size="sm" onClick={resetSearch}>
+                          Trocar
+                        </UiButton>
+                      </div>
+                    )}
 
-                {selectedUser && (
-                  <div className="selected-user-card">
-                    <ProfileAvatar image={selectedUser.profile_image} name={selectedUser.name} size="large" />
-                    <span>
-                      <strong>{selectedUser.name}</strong>
-                      <small>@{selectedUser.username}</small>
-                    </span>
-                    <button type="button" onClick={resetSearch}>
-                      Trocar
-                    </button>
-                  </div>
+                    <Field>
+                      <FieldLabel>Permissão</FieldLabel>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        {PERMISSIONS.map((item) => (
+                          <button
+                            type="button"
+                            key={item.value}
+                            onClick={() => setPermission(item.value)}
+                            className={cn("hover:bg-accent flex flex-col gap-0.5 rounded-xl border p-3 text-left transition-all", permission === item.value && "border-primary bg-primary/10 ring-primary/40 ring-2")}
+                          >
+                            <strong className="text-sm">{item.label}</strong>
+                            <small className="text-muted-foreground text-xs">{item.description}</small>
+                          </button>
+                        ))}
+                      </div>
+                    </Field>
+
+                    <Button type="submit" loading={saving} disabled={!selectedUser || !selectedDashboardId}>
+                      {!saving && <Share2 data-icon="inline-start" />}
+                      {saving ? "Enviando..." : "Enviar convite"}
+                    </Button>
+                  </FieldGroup>
+                </form>
+              </CardContent>
+            </Card>
+          </Reveal>
+
+          <Reveal delay={0.15}>
+            <Card className="glass h-full">
+              <CardHeader>
+                <CardTitle>Convites recebidos</CardTitle>
+                <CardDescription>Aceite para ver o dashboard na barra lateral.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                {invitations.length === 0 ? (
+                  <Empty className="p-6">
+                    <EmptyHeader>
+                      <EmptyTitle>Nenhum convite pendente</EmptyTitle>
+                      <EmptyDescription>Quando alguém compartilhar um dashboard com você, ele aparece aqui.</EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : (
+                  invitations.map((invitation) => (
+                    <div className="flex items-center gap-3 rounded-xl border p-3" key={invitation.id}>
+                      <ProfileAvatar image={invitation.owner?.profile_image} name={invitation.owner?.name ?? ""} />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <strong className="truncate text-sm">{invitation.dashboard_title}</strong>
+                        <small className="text-muted-foreground">Convite de @{invitation.owner?.username}</small>
+                      </span>
+                      <UiButton size="icon" onClick={() => run(() => respondInvitation(invitation.id, "accepted"), "Convite aceito.")} title="Aceitar" aria-label="Aceitar">
+                        <Check />
+                      </UiButton>
+                      <UiButton size="icon" variant="outline" onClick={() => run(() => respondInvitation(invitation.id, "declined"), "Convite recusado.")} title="Recusar" aria-label="Recusar">
+                        <X />
+                      </UiButton>
+                    </div>
+                  ))
                 )}
+              </CardContent>
+            </Card>
+          </Reveal>
+        </div>
+      )}
 
-                <div className="permission-grid">
-                  {PERMISSIONS.map((item) => (
-                    <button
-                      type="button"
-                      key={item.value}
-                      className={`permission-button ${permission === item.value ? "is-active" : ""}`}
-                      onClick={() => setPermission(item.value)}
-                    >
-                      <strong>{item.label}</strong>
-                      <small>{item.description}</small>
-                    </button>
-                  ))}
+      <Reveal delay={0.2}>
+        <Card className="glass">
+          <CardHeader>
+            <CardTitle>Pessoas com acesso</CardTitle>
+            <CardDescription>Do dashboard selecionado acima.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {people.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Esse dashboard ainda não foi compartilhado.</p>
+            ) : (
+              people.map((item) => (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border p-3" key={item.id}>
+                  <ProfileAvatar image={item.collaborator?.profile_image} name={item.collaborator?.name ?? ""} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <strong className="truncate text-sm">@{item.collaborator?.username}</strong>
+                    <small className="text-muted-foreground">{item.collaborator?.name}</small>
+                  </span>
+                  <Badge variant={item.status === "accepted" ? "default" : "outline"}>{STATUS_LABEL[item.status]}</Badge>
+                  {permissionSelect(item.permission, (next) => void run(() => updateCollaboration(item.id, next), "Permissão atualizada."))}
+                  <UiButton variant="ghost" size="icon" className="text-destructive" onClick={() => run(() => deleteCollaboration(item.id), "Acesso removido.")} aria-label="Remover acesso">
+                    <Trash2 />
+                  </UiButton>
                 </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </Reveal>
 
-                <button className="collaboration-primary" disabled={saving || !selectedUser || !selectedDashboardId}>
-                  <Share2 size={17} /> {saving ? "Enviando..." : "Enviar convite"}
-                </button>
-              </form>
-            </div>
-
-            <div className="collaboration-card">
-              <h2>Convites recebidos</h2>
-              {invitations.length === 0 ? (
-                <p className="collaboration-empty">Nenhum convite pendente.</p>
-              ) : (
-                invitations.map((invitation) => (
-                  <div className="collaborator-row" key={invitation.id}>
-                    <ProfileAvatar image={invitation.owner?.profile_image} name={invitation.owner?.name ?? ""} />
-                    <span>
-                      <strong>{invitation.dashboard_title}</strong>
-                      <small>Convite de @{invitation.owner?.username}</small>
-                    </span>
-                    <button
-                      type="button"
-                      className="invitation-accept"
-                      onClick={() => run(() => respondInvitation(invitation.id, "accepted"), "Convite aceito.")}
-                      title="Aceitar"
-                    >
-                      <Check size={17} />
-                    </button>
-                    <button type="button" onClick={() => run(() => respondInvitation(invitation.id, "declined"), "Convite recusado.")} title="Recusar">
-                      <X size={17} />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
-        )}
-
-        <section className="collaboration-card shared-overview">
-          <h2>Pessoas com acesso</h2>
-          {people.length === 0 ? (
-            <p className="collaboration-empty">Esse dashboard ainda não foi compartilhado.</p>
-          ) : (
-            people.map((item) => (
-              <div className="collaborator-row" key={item.id}>
-                <ProfileAvatar image={item.collaborator?.profile_image} name={item.collaborator?.name ?? ""} />
-                <span>
-                  <strong>@{item.collaborator?.username}</strong>
-                  <small>
-                    {item.collaborator?.name} - {STATUS_LABEL[item.status]}
-                  </small>
-                </span>
-                <select
-                  value={item.permission}
-                  onChange={(event) => run(() => updateCollaboration(item.id, event.target.value as Permission), "Permissão atualizada.")}
-                >
-                  {PERMISSIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" className="collaboration-delete-button" onClick={() => run(() => deleteCollaboration(item.id), "Acesso removido.")}>
-                  <Trash2 size={17} />
-                </button>
-              </div>
-            ))
-          )}
-        </section>
-
-        <section className="collaboration-card shared-overview">
-          <h2>Compartilhados comigo</h2>
-          {sharedDashboards.length === 0 ? (
-            <p className="collaboration-empty">Nenhum dashboard compartilhado com você ainda.</p>
-          ) : (
-            sharedDashboards.map((dashboard) => (
-              <div className="collaborator-row" key={dashboard.id}>
-                <ProfileAvatar image={null} name={dashboard.creator_username} />
-                <span>
-                  <strong>{dashboard.title}</strong>
-                  <small>Criado por @{dashboard.creator_username}</small>
-                </span>
-                <em>{permissionLabel(dashboard.permission)}</em>
-              </div>
-            ))
-          )}
-        </section>
-      </main>
-    </AppLayout>
+      <Reveal delay={0.25}>
+        <Card className="glass">
+          <CardHeader>
+            <CardTitle>Compartilhados comigo</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {sharedDashboards.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Nenhum dashboard compartilhado com você ainda.</p>
+            ) : (
+              sharedDashboards.map((dashboard) => (
+                <div className="flex items-center gap-3 rounded-xl border p-3" key={dashboard.id}>
+                  <ProfileAvatar image={null} name={dashboard.creator_username} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <strong className="truncate text-sm">{dashboard.title}</strong>
+                    <small className="text-muted-foreground">Criado por @{dashboard.creator_username}</small>
+                  </span>
+                  <Badge variant="secondary">{permissionLabel(dashboard.permission)}</Badge>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </Reveal>
+    </div>
   );
 }

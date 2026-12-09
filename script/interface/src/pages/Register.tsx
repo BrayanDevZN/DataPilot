@@ -1,9 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import AuthLayout from "../components/AuthLayout";
-import Input from "../components/Input";
-import Button from "../components/Button";
+import AuthLayout from "@/components/AuthLayout";
+import Button from "@/components/Button";
+import FormMessage from "@/components/FormMessage";
+import Input from "@/components/Input";
+import PasswordField from "@/components/PasswordField";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 import { sendCreateCode } from "../api/auth";
 import { saveRegisterData } from "../utils/registerFlow";
@@ -41,7 +45,6 @@ export default function Register() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState<RegisterForm>({ name: "", username: "", email: "", age: "", gender: "", password: "" });
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -79,69 +82,41 @@ export default function Register() {
   }
 
   return (
-    <AuthLayout title="Criar conta" subtitle="Preencha seus dados para acessar o agente.">
-      <form className="register-form" onSubmit={handleNext}>
-        <Input label="Nome" value={form.name} onChange={(e) => updateField("name", e.target.value)} placeholder="Digite seu nome" />
+    <AuthLayout title="Criar conta" subtitle="Preencha seus dados para começar." footer={<Link to="/" className="text-muted-foreground hover:text-primary text-sm underline-offset-4 hover:underline">Já tenho conta</Link>}>
+      <form onSubmit={handleNext}>
+        <FieldGroup>
+          <Input label="Nome" value={form.name} onChange={(e) => updateField("name", e.target.value)} placeholder="Digite seu nome" />
+          <Input label="E-mail" type="email" value={form.email} onChange={(e) => updateField("email", e.target.value)} placeholder="exemplo@gmail.com" />
+          <Input label="Nome de usuário" value={form.username} onChange={(e) => updateField("username", e.target.value)} placeholder="Ex: brayan_dev" />
 
-        <Input
-          label="E-mail"
-          type="email"
-          value={form.email}
-          onChange={(e) => updateField("email", e.target.value)}
-          placeholder="exemplo@gmail.com"
-        />
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Input label="Idade" type="number" value={form.age} onChange={(e) => updateField("age", e.target.value)} placeholder="Sua idade" />
 
-        <Input
-          label="Nome de usuário"
-          value={form.username}
-          onChange={(e) => updateField("username", e.target.value)}
-          placeholder="Ex: brayan_dev"
-        />
-
-        <Input
-          label="Idade"
-          type="number"
-          value={form.age}
-          onChange={(e) => updateField("age", e.target.value)}
-          placeholder="Digite sua idade"
-        />
-
-        <div className="input-group">
-          <label>Gênero</label>
-          <select value={form.gender} onChange={(e) => updateField("gender", e.target.value)}>
-            <option value="">Selecione</option>
-            <option value="MASCULINO">Masculino</option>
-            <option value="FEMININO">Feminino</option>
-            <option value="PREFIRO NÃO DIZER">Prefiro não dizer</option>
-          </select>
-        </div>
-
-        <div className="input-group">
-          <label>Senha</label>
-
-          <div className="password-field">
-            <input
-              type={showPassword ? "text" : "password"}
-              value={form.password}
-              onChange={(e) => updateField("password", e.target.value)}
-              placeholder="Crie sua senha"
-            />
-
-            <button type="button" onClick={() => setShowPassword((prev) => !prev)}>
-              {showPassword ? "Ocultar" : "Mostrar"}
-            </button>
+            <Field>
+              <FieldLabel>Gênero</FieldLabel>
+              <Select value={form.gender} onValueChange={(value) => updateField("gender", value)}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="MASCULINO">Masculino</SelectItem>
+                    <SelectItem value="FEMININO">Feminino</SelectItem>
+                    <SelectItem value="PREFIRO NÃO DIZER">Prefiro não dizer</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
           </div>
-        </div>
 
-        {error && <p className="error-message">{error}</p>}
+          <PasswordField label="Senha" value={form.password} onChange={(value) => updateField("password", value)} placeholder="Crie sua senha" />
 
-        <Button type="submit" disabled={loading}>
-          {loading ? "Enviando..." : "Prosseguir"}
-        </Button>
+          <FormMessage error={error} />
 
-        <div className="auth-links">
-          <Link to="/">Já tenho conta</Link>
-        </div>
+          <Button type="submit" size="lg" loading={loading}>
+            {loading ? "Enviando..." : "Prosseguir"}
+          </Button>
+        </FieldGroup>
       </form>
     </AuthLayout>
   );

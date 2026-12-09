@@ -1,21 +1,68 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, ArrowRight, BarChart3, Bell, Database, MessageSquare, Plus, RefreshCcw, Settings, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowRight, BarChart3, Database, MessageSquare, Plus, Settings, Sparkles, type LucideIcon } from "lucide-react";
 
-import AppLayout from "../components/AppLayout";
-import Loading from "../components/Loading";
-import ProfileAvatar from "../components/ProfileAvatar";
+import Cube3D from "@/components/brand/Cube3D";
+import Tilt from "@/components/motion/Tilt";
+import CountUp from "@/components/motion/CountUp";
+import { Reveal, stagger } from "@/components/motion/Reveal";
+import ProfileAvatar from "@/components/ProfileAvatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+
 import { getConversations } from "../api/conversations";
 import { getDashboards, getSharedDashboards } from "../api/dashboards";
 import { getDataSources } from "../api/dataSources";
 import { useAuth } from "../auth/AuthContext";
 import type { Conversation, Dashboard, DataSource, SharedDashboard } from "../types";
-import { emit, listenUnreadNotifications } from "../utils/appEvents";
+import { emit } from "../utils/appEvents";
 
 const RECENT = 4;
 
-function formatDate(value: string): string {
-  return new Date(value).toLocaleDateString("pt-BR");
+interface Kpi {
+  label: string;
+  value: number;
+  icon: LucideIcon;
+  path: string;
+  tone: string;
+}
+
+interface RecentListProps {
+  title: string;
+  description: string;
+  empty: string;
+  items: { key: number; icon: LucideIcon; title: string; subtitle: string; onClick: () => void }[];
+}
+
+function RecentList({ title, description, empty, items }: RecentListProps) {
+  return (
+    <Card className="glass">
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2">
+        {items.length === 0 ? (
+          <p className="text-muted-foreground py-4 text-center text-sm">{empty}</p>
+        ) : (
+          items.map((item) => (
+            <button key={item.key} type="button" onClick={item.onClick} className="group hover:bg-accent/60 flex items-center gap-3 rounded-xl border p-3 text-left transition-all hover:translate-x-1">
+              <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-lg">
+                <item.icon className="size-4" />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <strong className="truncate text-sm">{item.title}</strong>
+                <small className="text-muted-foreground truncate">{item.subtitle}</small>
+              </span>
+              <ArrowRight className="text-muted-foreground size-4 transition-transform group-hover:translate-x-1" />
+            </button>
+          ))
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function Home() {
@@ -23,329 +70,177 @@ export default function Home() {
   const { user } = useAuth();
 
   const [dashboards, setDashboards] = useState<Dashboard[]>([]);
-  const [sharedDashboards, setSharedDashboards] = useState<SharedDashboard[]>([]);
-  const [dataSources, setDataSources] = useState<DataSource[]>([]);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [shared, setShared] = useState<SharedDashboard[]>([]);
+  const [sources, setSources] = useState<DataSource[]>([]);
+  const [chats, setChats] = useState<Conversation[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setLoading(true);
     Promise.all([getDashboards(), getSharedDashboards(), getDataSources(), getConversations()])
-      .then(([ownDashboards, shared, sources, chats]) => {
+      .then(([ownDashboards, sharedDashboards, dataSources, conversations]) => {
         setDashboards(ownDashboards);
-        setSharedDashboards(shared);
-        setDataSources(sources);
-        setConversations(chats);
+        setShared(sharedDashboards);
+        setSources(dataSources);
+        setChats(conversations);
       })
       .catch((err) => console.error("Erro ao carregar a central:", err))
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => listenUnreadNotifications(setUnreadNotifications), []);
-
+  const outdated = useMemo(() => dashboards.filter((dashboard) => dashboard.is_outdated).length, [dashboards]);
   const userName = user?.name || "Usuário";
-  const outdatedDashboards = useMemo(() => dashboards.filter((dashboard) => dashboard.is_outdated), [dashboards]);
 
-  const recentDashboards = dashboards.slice(0, RECENT);
-  const recentSharedDashboards = sharedDashboards.slice(0, RECENT);
-  const recentSources = dataSources.slice(0, RECENT);
-  const recentChats = conversations.slice(0, RECENT);
+  const kpis: Kpi[] = [
+    { label: "Dashboards", value: dashboards.length, icon: BarChart3, path: "/dashboards", tone: "from-violet-500/25" },
+    { label: "Fontes de dados", value: sources.length, icon: Database, path: "/data-sources", tone: "from-cyan-500/25" },
+    { label: "Conversas IA", value: chats.length, icon: MessageSquare, path: "/chat", tone: "from-emerald-500/25" },
+    { label: "Atualizações pendentes", value: outdated, icon: AlertTriangle, path: "/dashboards", tone: "from-amber-500/25" },
+  ];
+
+  const quick = [
+    { icon: Database, title: "Adicionar fonte", text: "Envie CSV, XLSX ou JSON.", onClick: () => navigate("/data-sources") },
+    { icon: BarChart3, title: "Criar dashboard", text: "Gere gráficos e análise IA.", onClick: () => emit("open-dashboard-modal") },
+    { icon: MessageSquare, title: "Novo chat", text: "Converse com o agente.", onClick: () => emit("open-chat-modal") },
+    { icon: Settings, title: "Configurações", text: "Conta, senha e preferências.", onClick: () => navigate("/settings") },
+  ];
 
   return (
-    <AppLayout hideTopbar>
-      <main className="home-hub-page">
-        <section className="home-hero">
-          <div>
-            <span className="home-eyebrow">
-              <Sparkles size={18} />
-              DataPilot AI
-            </span>
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
+      <Reveal>
+        <Card className="glass relative overflow-hidden">
+          <div className="from-primary/20 pointer-events-none absolute inset-0 bg-gradient-to-br via-transparent to-cyan-400/10" />
+          <CardContent className="relative grid items-center gap-8 py-8 md:grid-cols-[1fr_auto]">
+            <div className="flex flex-col gap-5">
+              <Badge variant="secondary" className="w-fit gap-1.5">
+                <Sparkles /> Seu espaço de trabalho
+              </Badge>
 
-            <h1>Central da plataforma</h1>
+              <div className="flex items-center gap-4">
+                <ProfileAvatar image={user?.profile_image} name={userName} size="large" />
+                <div>
+                  <h2 className="text-2xl font-bold tracking-tight sm:text-4xl">
+                    Olá, <span className="text-gradient">{userName}</span>
+                  </h2>
+                  <p className="text-muted-foreground text-sm">@{user?.username || "usuario"} · transforme seus dados em decisões.</p>
+                </div>
+              </div>
 
-            <p>Fontes, dashboards, análises e conversas organizados em um só lugar.</p>
-          </div>
-
-          <div className="home-hero-actions">
-            <button
-              type="button"
-              className="home-notification-button"
-              onClick={() => emit("open-notifications-modal")}
-              title="Notificações"
-              aria-label="Abrir notificações"
-            >
-              <Bell size={22} strokeWidth={2.4} />
-              {unreadNotifications > 0 && <span>{unreadNotifications}</span>}
-            </button>
-
-            <button onClick={() => navigate("/data-sources")}>
-              <Database size={18} />
-              Nova fonte
-            </button>
-
-            <button onClick={() => emit("open-chat-modal")}>
-              <MessageSquare size={18} />
-              Novo chat
-            </button>
-
-            <button onClick={() => emit("open-dashboard-modal")}>
-              <Plus size={18} />
-              Novo dashboard
-            </button>
-          </div>
-        </section>
-
-        <section className="home-welcome-card">
-          <ProfileAvatar image={user?.profile_image} name={userName} size="large" />
-
-          <div>
-            <span>Seu espaço de trabalho</span>
-            <h2>Bem-vindo, {userName}</h2>
-            <p>@{user?.username || "usuario"} · Continue de onde parou e transforme seus dados em decisões mais claras.</p>
-          </div>
-        </section>
-
-        {loading && <Loading compact label="Atualizando sua central" description="Sincronizando dashboards, fontes e conversas." />}
-
-        <section className="home-kpi-grid">
-          <button className="home-kpi-card" onClick={() => navigate("/dashboards")}>
-            <span className="home-kpi-icon blue">
-              <BarChart3 size={24} />
-            </span>
-            <small>Dashboards</small>
-            <strong className={loading ? "is-loading-value" : ""}>{loading ? "" : dashboards.length}</strong>
-          </button>
-
-          <button className="home-kpi-card" onClick={() => navigate("/data-sources")}>
-            <span className="home-kpi-icon green">
-              <Database size={24} />
-            </span>
-            <small>Fontes de dados</small>
-            <strong className={loading ? "is-loading-value" : ""}>{loading ? "" : dataSources.length}</strong>
-          </button>
-
-          <button className="home-kpi-card" onClick={() => navigate("/chat")}>
-            <span className="home-kpi-icon purple">
-              <MessageSquare size={24} />
-            </span>
-            <small>Conversas IA</small>
-            <strong className={loading ? "is-loading-value" : ""}>{loading ? "" : conversations.length}</strong>
-          </button>
-
-          <button className="home-kpi-card" onClick={() => navigate("/dashboards")}>
-            <span className="home-kpi-icon orange">
-              <AlertTriangle size={24} />
-            </span>
-            <small>Atualizações pendentes</small>
-            <strong className={loading ? "is-loading-value" : ""}>{loading ? "" : outdatedDashboards.length}</strong>
-          </button>
-        </section>
-
-        <section className="home-main-grid">
-          <div className="home-panel">
-            <div className="home-panel-header">
-              <div>
-                <h2>Ações rápidas</h2>
-                <p>Comece pelos caminhos mais usados.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => emit("open-dashboard-modal")}>
+                  <Plus data-icon="inline-start" /> Novo dashboard
+                </Button>
+                <Button variant="outline" onClick={() => emit("open-chat-modal")}>
+                  <MessageSquare data-icon="inline-start" /> Novo chat
+                </Button>
+                <Button variant="ghost" onClick={() => navigate("/data-sources")}>
+                  <Database data-icon="inline-start" /> Nova fonte
+                </Button>
               </div>
             </div>
 
-            <div className="home-actions-grid">
-              <button className="home-card-button" onClick={() => navigate("/data-sources")}>
-                <Database size={22} />
-                <span>
-                  <strong>Adicionar fonte</strong>
-                  <small>Envie CSV, XLSX ou JSON.</small>
-                </span>
-                <ArrowRight size={18} />
+            <div className="hidden h-44 w-56 items-center justify-center md:flex">
+              <Cube3D size={110} className="animate-float" />
+            </div>
+          </CardContent>
+        </Card>
+      </Reveal>
+
+      <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {kpis.map((kpi, index) => (
+          <Reveal key={kpi.label} delay={stagger(index) + 0.1}>
+            <Tilt max={10}>
+              <button type="button" onClick={() => navigate(kpi.path)} className={`glass relative w-full overflow-hidden rounded-2xl bg-gradient-to-br ${kpi.tone} to-transparent p-4 text-left sm:p-5`}>
+                <kpi.icon className="text-primary mb-3 size-6 sm:size-7" style={{ transform: "translateZ(30px)" }} />
+                <small className="text-muted-foreground block text-xs sm:text-sm">{kpi.label}</small>
+                {loading ? <Skeleton className="mt-1 h-8 w-12" /> : <strong className="text-3xl font-bold sm:text-4xl"><CountUp value={kpi.value} /></strong>}
               </button>
+            </Tilt>
+          </Reveal>
+        ))}
+      </section>
 
-              <button className="home-card-button" onClick={() => emit("open-dashboard-modal")}>
-                <BarChart3 size={22} />
-                <span>
-                  <strong>Criar dashboard</strong>
-                  <small>Gere gráficos e análise IA.</small>
+      <Reveal delay={0.25}>
+        <Card className="glass">
+          <CardHeader>
+            <CardTitle>Ações rápidas</CardTitle>
+            <CardDescription>Comece pelos caminhos mais usados.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {quick.map((item) => (
+              <button key={item.title} type="button" onClick={item.onClick} className="group hover:border-primary/50 hover:bg-accent/50 flex items-center gap-3 rounded-xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-lg">
+                <item.icon className="text-primary size-6 shrink-0" />
+                <span className="flex flex-1 flex-col">
+                  <strong className="text-sm">{item.title}</strong>
+                  <small className="text-muted-foreground">{item.text}</small>
                 </span>
-                <ArrowRight size={18} />
+                <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
               </button>
+            ))}
+          </CardContent>
+        </Card>
+      </Reveal>
 
-              <button className="home-card-button" onClick={() => emit("open-chat-modal")}>
-                <MessageSquare size={22} />
-                <span>
-                  <strong>Novo chat</strong>
-                  <small>Converse com o agente.</small>
-                </span>
-                <ArrowRight size={18} />
-              </button>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Reveal delay={0.3}>
+          <RecentList
+            title="Dashboards recentes"
+            description="Acesse rapidamente suas análises."
+            empty="Nenhum dashboard criado ainda."
+            items={dashboards.slice(0, RECENT).map((dashboard) => ({
+              key: dashboard.id,
+              icon: BarChart3,
+              title: dashboard.title,
+              subtitle: dashboard.is_outdated ? "Precisa atualizar" : "Atualizado",
+              onClick: () => navigate(`/dashboards?dashboard_id=${dashboard.id}`),
+            }))}
+          />
+        </Reveal>
 
-              <button className="home-card-button" onClick={() => navigate("/settings")}>
-                <Settings size={22} />
-                <span>
-                  <strong>Configurações</strong>
-                  <small>Conta, senha e preferências.</small>
-                </span>
-                <ArrowRight size={18} />
-              </button>
-            </div>
-          </div>
+        <Reveal delay={0.35}>
+          <RecentList
+            title="Chats recentes"
+            description="Continue conversas anteriores."
+            empty="Nenhum chat criado ainda."
+            items={chats.slice(0, RECENT).map((chat) => ({
+              key: chat.id,
+              icon: MessageSquare,
+              title: chat.title || `Conversa #${chat.id}`,
+              subtitle: `Atualizada em ${new Date(chat.updated_at).toLocaleDateString("pt-BR")}`,
+              onClick: () => navigate(`/chat/${chat.id}`, { state: { title: chat.title } }),
+            }))}
+          />
+        </Reveal>
 
-          <div className="home-panel home-summary-panel">
-            <div className="home-panel-header">
-              <div>
-                <h2>Resumo</h2>
-                <p>O estado atual da sua conta.</p>
-              </div>
+        <Reveal delay={0.4}>
+          <RecentList
+            title="Fontes recentes"
+            description="Dados disponíveis para análise."
+            empty="Nenhuma fonte cadastrada ainda."
+            items={sources.slice(0, RECENT).map((source) => ({
+              key: source.id,
+              icon: Database,
+              title: source.name,
+              subtitle: `${source.row_count || 0} linhas • ${source.column_count || 0} colunas`,
+              onClick: () => navigate("/data-sources"),
+            }))}
+          />
+        </Reveal>
 
-              <RefreshCcw size={18} />
-            </div>
-
-            <ul className="home-summary-list">
-              <li>
-                <span>{dataSources.length}</span> fontes cadastradas.
-              </li>
-              <li>
-                <span>{dashboards.length}</span> dashboards criados.
-              </li>
-              <li>
-                <span>{conversations.length}</span> conversas criadas.
-              </li>
-              <li>
-                <span>{outdatedDashboards.length}</span> dashboards pendentes.
-              </li>
-              <li>
-                Última fonte: <strong>{recentSources[0]?.name || "nenhuma fonte ainda"}</strong>
-              </li>
-            </ul>
-          </div>
-        </section>
-
-        <section className="home-main-grid">
-          <div className="home-panel">
-            <div className="home-panel-header">
-              <div>
-                <h2>Dashboards recentes</h2>
-                <p>Acesse rapidamente suas análises.</p>
-              </div>
-            </div>
-
-            <div className="home-recent-list">
-              {recentDashboards.length === 0 ? (
-                <p className="home-empty">Nenhum dashboard criado ainda.</p>
-              ) : (
-                recentDashboards.map((dashboard) => (
-                  <button className="home-card-button" key={dashboard.id} onClick={() => navigate(`/dashboards?dashboard_id=${dashboard.id}`)}>
-                    <span className="home-recent-icon">
-                      <BarChart3 size={18} />
-                    </span>
-
-                    <span>
-                      <strong>{dashboard.title}</strong>
-                      <small>{dashboard.is_outdated ? "Precisa atualizar" : "Atualizado"}</small>
-                    </span>
-
-                    <ArrowRight size={18} />
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="home-panel">
-            <div className="home-panel-header">
-              <div>
-                <h2>Chats recentes</h2>
-                <p>Continue conversas anteriores.</p>
-              </div>
-            </div>
-
-            <div className="home-recent-list">
-              {recentChats.length === 0 ? (
-                <p className="home-empty">Nenhum chat criado ainda.</p>
-              ) : (
-                recentChats.map((chat) => {
-                  const title = chat.title || `Conversa #${chat.id}`;
-
-                  return (
-                    <button className="home-card-button" key={chat.id} onClick={() => navigate(`/chat/${chat.id}`, { state: { title } })}>
-                      <span className="home-recent-icon">
-                        <MessageSquare size={18} />
-                      </span>
-
-                      <span>
-                        <strong>{title}</strong>
-                        <small>Atualizada em {formatDate(chat.updated_at)}</small>
-                      </span>
-
-                      <ArrowRight size={18} />
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section className="home-panel">
-          <div className="home-panel-header">
-            <div>
-              <h2>Fontes recentes</h2>
-              <p>Dados disponíveis para análise.</p>
-            </div>
-          </div>
-
-          <div className="home-recent-list">
-            {recentSources.length === 0 ? (
-              <p className="home-empty">Nenhuma fonte cadastrada ainda.</p>
-            ) : (
-              recentSources.map((source) => (
-                <button className="home-card-button" key={source.id} onClick={() => navigate("/data-sources")}>
-                  <span className="home-recent-icon">
-                    <Database size={18} />
-                  </span>
-
-                  <span>
-                    <strong>{source.name}</strong>
-                    <small>
-                      {source.row_count || 0} linhas • {source.column_count || 0} colunas
-                    </small>
-                  </span>
-
-                  <ArrowRight size={18} />
-                </button>
-              ))
-            )}
-          </div>
-        </section>
-
-        <section className="home-panel">
-          <div className="home-panel-header">
-            <div>
-              <h2>Compartilhados comigo</h2>
-              <p>Dashboards enviados pela sua equipe.</p>
-            </div>
-          </div>
-
-          <div className="home-recent-list">
-            {recentSharedDashboards.length === 0 ? (
-              <p className="home-empty">Nenhum dashboard compartilhado com você ainda.</p>
-            ) : (
-              recentSharedDashboards.map((dashboard) => (
-                <button className="home-card-button" key={dashboard.id} onClick={() => navigate(`/dashboards?dashboard_id=${dashboard.id}`)}>
-                  <span className="home-recent-icon">
-                    <BarChart3 size={18} />
-                  </span>
-                  <span>
-                    <strong>{dashboard.title}</strong>
-                    <small>Criado por @{dashboard.creator_username}</small>
-                  </span>
-                  <ArrowRight size={18} />
-                </button>
-              ))
-            )}
-          </div>
-        </section>
-      </main>
-    </AppLayout>
+        <Reveal delay={0.45}>
+          <RecentList
+            title="Compartilhados comigo"
+            description="Dashboards enviados pela sua equipe."
+            empty="Nenhum dashboard compartilhado com você ainda."
+            items={shared.slice(0, RECENT).map((dashboard) => ({
+              key: dashboard.id,
+              icon: BarChart3,
+              title: dashboard.title,
+              subtitle: `Criado por @${dashboard.creator_username}`,
+              onClick: () => navigate(`/dashboards?dashboard_id=${dashboard.id}`),
+            }))}
+          />
+        </Reveal>
+      </div>
+    </div>
   );
 }

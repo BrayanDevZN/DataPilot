@@ -1,9 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
-import AppLayout from "../components/AppLayout";
-import Button from "../components/Button";
-import PasswordField from "../components/PasswordField";
+import { Mail } from "lucide-react";
+
+import Button from "@/components/Button";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import FormMessage from "@/components/FormMessage";
+import Input from "@/components/Input";
+import { Reveal } from "@/components/motion/Reveal";
+import PasswordField from "@/components/PasswordField";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FieldGroup } from "@/components/ui/field";
+import { Separator } from "@/components/ui/separator";
 import { resetPassword, sendPasswordCode } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import { errorMessage } from "../utils/errors";
@@ -72,75 +80,48 @@ export default function SettingsRecoverPassword() {
   }
 
   return (
-    <AppLayout>
-      <main className="settings-page">
-        <section className="settings-card">
-          <div className="settings-header">
-            <h1>Recuperar senha</h1>
-            <p>Receba um código no email da sua conta para criar uma nova senha.</p>
-          </div>
+    <div className="mx-auto max-w-xl">
+      <Reveal>
+        <Card className="glass">
+          <CardHeader>
+            <CardTitle>Recuperar senha</CardTitle>
+            <CardDescription>Receba um código no email da sua conta para criar uma nova senha.</CardDescription>
+          </CardHeader>
 
-          {error && <p className="error-message">{error}</p>}
-          {success && <p className="success-message">{success}</p>}
-          {emailMessage && <p className="success-message">{emailMessage}</p>}
+          <CardContent className="flex flex-col gap-5">
+            <FormMessage error={error} success={success || emailMessage} />
 
-          <div className="settings-section">
-            <div>
-              <h2>Enviar código</h2>
-              <p>O código será enviado para o email cadastrado na sua conta.</p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-muted-foreground text-sm">O código será enviado para {user?.email ?? "o email cadastrado"}.</p>
+              <Button type="button" variant="outline" onClick={handleSendCode} loading={loadingCode} disabled={!user}>
+                {!loadingCode && <Mail data-icon="inline-start" />}
+                {loadingCode ? "Enviando..." : "Enviar código"}
+              </Button>
             </div>
 
-            <Button type="button" onClick={handleSendCode} disabled={loadingCode || !user}>
-              {loadingCode ? "Enviando..." : "Enviar código"}
-            </Button>
-          </div>
+            <Separator />
 
-          <form className="settings-section" onSubmit={handleSubmit}>
-            <div>
-              <h2>Nova senha</h2>
-              <p>Digite o código recebido e escolha uma nova senha.</p>
+            <form onSubmit={handleSubmit}>
+              <FieldGroup>
+                <Input label="Código" value={code} onChange={(event) => setCode(event.target.value)} placeholder="000000" inputMode="numeric" maxLength={6} className="text-center text-lg tracking-[0.4em]" />
+                <PasswordField label="Nova senha" value={password} onChange={setPassword} placeholder="Mínimo 8 caracteres, maiúscula, minúscula e número" />
+                <Button type="submit" loading={loadingUpdate}>
+                  {loadingUpdate ? "Atualizando..." : "Atualizar senha"}
+                </Button>
+              </FieldGroup>
+            </form>
+          </CardContent>
+        </Card>
+      </Reveal>
 
-              <ul className="password-rules">
-                <li>Mínimo de 8 caracteres</li>
-                <li>Pelo menos uma letra maiúscula</li>
-                <li>Pelo menos uma letra minúscula</li>
-                <li>Pelo menos um número</li>
-              </ul>
-            </div>
-
-            <label className="settings-label">
-              Código
-              <input value={code} onChange={(event) => setCode(event.target.value)} placeholder="Digite o código" inputMode="numeric" maxLength={6} />
-            </label>
-
-            <PasswordField label="Nova senha" value={password} onChange={setPassword} placeholder="Digite a nova senha" />
-
-            <Button type="submit" disabled={loadingUpdate}>
-              {loadingUpdate ? "Atualizando..." : "Atualizar senha"}
-            </Button>
-          </form>
-        </section>
-      </main>
-
-      {showLogoutWarning && (
-        <div className="modal-overlay">
-          <div className="delete-modal-card">
-            <h2>Atualizar senha</h2>
-
-            <p>Ao atualizar sua senha, você será deslogado automaticamente e precisará entrar novamente.</p>
-
-            <div className="delete-modal-actions">
-              <button type="button" className="modal-cancel" onClick={() => setShowLogoutWarning(false)}>
-                Cancelar
-              </button>
-
-              <button type="button" className="modal-confirm" onClick={confirmUpdatePassword}>
-                Continuar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </AppLayout>
+      <ConfirmDialog
+        open={showLogoutWarning}
+        title="Atualizar senha"
+        description="Ao atualizar sua senha, você será deslogado automaticamente e precisará entrar novamente."
+        confirmLabel="Continuar"
+        onConfirm={confirmUpdatePassword}
+        onCancel={() => setShowLogoutWarning(false)}
+      />
+    </div>
   );
 }

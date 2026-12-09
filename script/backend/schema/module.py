@@ -27,7 +27,7 @@ from .dashboard_collaborations import (
     DashboardCollaborationUpdate,
 )
 from .dashboards import DashboardCreate, DashboardUpdate
-from .data_sources import DataSourceUpdate
+from .data_sources import DataSourceUpdate, SQLDataSourceCreate, SQLDataSourceExecute, SQLDataSourceUpdate
 from .messages import MessageCreate, MessageUpdate
 from .sender import ChangePasswordEmailRequest, CreateAccountEmailRequest, SenderResponse
 from .users import PasswordReset, ResetResponse, UserCreate, UserPublic, UserResponse, UserUpdate
@@ -45,7 +45,7 @@ __all__ = [
     "DashboardChartSettingsSave", "DashboardChartSettingsUpdate",
     "DashboardChartCreate", "DashboardChartUpdate",
     "DashboardCollaborationCreate", "DashboardCollaborationRespond", "DashboardCollaborationUpdate",
-    "DashboardCreate", "DashboardUpdate", "DataSourceUpdate",
+    "DashboardCreate", "DashboardUpdate", "DataSourceUpdate", "SQLDataSourceCreate", "SQLDataSourceExecute", "SQLDataSourceUpdate",
     "MessageCreate", "MessageUpdate",
     "ChangePasswordEmailRequest", "CreateAccountEmailRequest", "SenderResponse",
     "PasswordReset", "ResetResponse", "UserCreate", "UserPublic", "UserResponse", "UserUpdate",

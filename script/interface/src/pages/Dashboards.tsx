@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
-import toast from "react-hot-toast";
-import { AlertTriangle, FileDown, PencilLine, RefreshCcw, Save, Share2, Sparkles, Trash2, UsersRound } from "lucide-react";
+import { toast } from "sonner";
+import { BarChart3, FileDown, PencilLine, RefreshCcw, Save, Share2, Sparkles, Trash2, UsersRound } from "lucide-react";
 
-import AppLayout from "../components/AppLayout";
-import Button from "../components/Button";
-import ChartControls from "../components/ChartControls";
-import ChartView from "../components/ChartView";
-import Loading from "../components/Loading";
-import ProfileAvatar from "../components/ProfileAvatar";
+import Cube3D from "@/components/brand/Cube3D";
+import Button from "@/components/Button";
+import ChartControls from "@/components/ChartControls";
+import ChartView from "@/components/ChartView";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import Loading from "@/components/Loading";
+import { Reveal, stagger } from "@/components/motion/Reveal";
+import ProfileAvatar from "@/components/ProfileAvatar";
+import { Badge } from "@/components/ui/badge";
+import { Button as UiButton } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { getDashboards, getDashboard, refreshDashboard, saveChartSettings, type DashboardDetail } from "../api/dashboards";
 import { deleteCollaboration, getCollaborations } from "../api/collaborations";
 import { useAuth } from "../auth/AuthContext";
@@ -184,6 +192,7 @@ export default function Dashboards() {
       const element = document.getElementById("dashboard-export-area");
       if (!element) return fail("Área de exportação não encontrada.");
 
+      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
       const canvas = await html2canvas(element, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
       const pdf = new jsPDF({ orientation: "landscape", unit: "px", format: [canvas.width, canvas.height] });
       pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, canvas.width, canvas.height);
@@ -246,249 +255,185 @@ export default function Dashboards() {
 
   const busy = refreshing || savingSettings || exportingPdf;
 
+  const action = (icon: React.ReactNode, label: string, props: React.ComponentProps<typeof UiButton>) => (
+    <UiButton variant="outline" size="sm" aria-label={label} title={props.title ?? label} {...props}>
+      {icon}
+      <span className="hidden xl:inline">{label}</span>
+    </UiButton>
+  );
+
   return (
-    <AppLayout>
-      <main className="dashboards-page dashboards-page-full">
-        <section className="dashboard-content dashboard-content-full">
-          <div className="dashboard-scroll-area">
-            {error && <p className="error-message">{error}</p>}
+    <div className="mx-auto flex max-w-7xl flex-col gap-5">
+      {error && <p className="text-destructive text-sm">{error}</p>}
 
-            {!selected ? (
-              <div className="dashboard-empty">
-                <h2>Nenhum dashboard aberto</h2>
+      {!selected ? (
+        <Empty className="glass min-h-96">
+          <EmptyHeader>
+            <Cube3D size={80} className="animate-float mb-6" />
+            <EmptyTitle>Nenhum dashboard aberto</EmptyTitle>
+            <EmptyDescription>
+              {loadingList ? "Buscando suas análises mais recentes..." : dashboards.length === 0 ? "Crie seu primeiro dashboard para visualizar uma análise." : "Selecione um dashboard pela barra lateral para visualizar."}
+            </EmptyDescription>
+          </EmptyHeader>
+          {loadingList ? <Loading compact label="Carregando dashboards" /> : <Button onClick={() => emit("open-dashboard-modal")}>Criar dashboard</Button>}
+        </Empty>
+      ) : (
+        <>
+          {refreshing && <Loading overlay label="Reconstruindo dashboard" description="A IA está recalculando os gráficos e preparando uma nova análise." />}
 
-                {loadingList ? (
-                  <Loading label="Carregando dashboards" description="Buscando suas análises mais recentes." />
-                ) : dashboards.length === 0 ? (
-                  <p>Crie seu primeiro dashboard para visualizar uma análise.</p>
-                ) : (
-                  <p>Selecione um dashboard pela sidebar para visualizar.</p>
-                )}
+          <Reveal>
+            <Card className="glass">
+              <CardContent className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <h2 className="truncate text-2xl font-bold tracking-tight">{selected.title}</h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="secondary" className="gap-1">
+                      <BarChart3 /> {charts.length} gráfico{charts.length === 1 ? "" : "s"}
+                    </Badge>
+                    {!isOwner && <Badge>{permission === "edit" ? "Pode editar" : permission === "full" ? "Acesso geral" : "Somente leitura"}</Badge>}
+                    {selected.is_outdated && <Badge variant="destructive">Precisa atualizar</Badge>}
+                  </div>
+                </div>
 
-                <Button onClick={() => emit("open-dashboard-modal")}>Criar Dashboard</Button>
+                <div className="flex flex-wrap gap-2">
+                  {isOwner && action(<Share2 />, "Compartilhar", { onClick: () => navigate(`/collaborations?dashboard_id=${selected.id}`) })}
+                  {isOwner && action(<UsersRound />, "Acessos", { onClick: openAccessModal })}
+                  {!isOwner && action(<Trash2 />, "Remover acesso", { onClick: leaveSharedDashboard, disabled: collaborationId === null })}
+                  {action(<Save />, savingSettings ? "Salvando..." : "Salvar", { onClick: handleSaveSettings, disabled: busy || !canEdit })}
+                  {action(<PencilLine />, "Atualizar prompt", {
+                    onClick: openPromptModal,
+                    disabled: busy || !hasSource || !isOwner,
+                    title: hasSource ? "Alterar o prompt e refazer toda a análise" : "Este dashboard não está ligado a uma fonte de dados",
+                  })}
+                  {action(<RefreshCcw />, refreshing ? "Atualizando..." : "Atualizar", {
+                    onClick: () => refreshSelected(),
+                    disabled: busy || !hasSource || !isOwner,
+                    title: hasSource ? "Atualizar usando a fonte de dados atual" : "Este dashboard não está ligado a uma fonte de dados",
+                  })}
+                  {action(<FileDown />, exportingPdf ? "Exportando..." : "Exportar", { onClick: handleExportPdf, disabled: exportingPdf || refreshing })}
+                </div>
+              </CardContent>
+            </Card>
+          </Reveal>
+
+          {charts.length > 0 ? (
+            <>
+              <div id="dashboard-export-area" className="flex flex-col gap-5 bg-transparent">
+                {charts.map((chart, index) => (
+                  <Reveal key={chart.id} delay={stagger(index, 0.08)}>
+                    <Card className="glass hover:border-primary/40 transition-colors">
+                      <CardContent>
+                        <ChartControls
+                          chart={chart}
+                          index={index}
+                          look={lookOf(chart.id)}
+                          editable={canEdit}
+                          onChange={(key, value) => changeLook(chart.id, key, value)}
+                          onPieColor={(slice, value) => changePieColor(chart.id, slice, value)}
+                        />
+
+                        <ChartView
+                          chart={chart}
+                          look={lookOf(chart.id)}
+                          path={drills[chart.id] ?? []}
+                          onDrill={(column, value) => value != null && setPath(chart.id, (path) => [...path, { column, value: String(value) }])}
+                          onDrillUp={() => setPath(chart.id, (path) => path.slice(0, -1))}
+                          onDrillReset={(depth = 0) => setPath(chart.id, (path) => path.slice(0, depth))}
+                        />
+                      </CardContent>
+                    </Card>
+                  </Reveal>
+                ))}
               </div>
-            ) : (
-              <div className="dashboard-view">
-                {refreshing && <Loading overlay label="Reconstruindo dashboard" description="A IA está recalculando os gráficos e preparando uma nova análise." />}
 
-                <div className="dashboard-view-header">
-                  <div>
-                    <h2 className="dashboard-title-hidden">{selected.title}</h2>
-                    {!isOwner && (
-                      <div className="dashboard-creator-badge">
-                        <ProfileAvatar image={null} name={selected.title} />
-                        <span>Compartilhado com você ({permission === "edit" ? "pode editar" : permission === "full" ? "acesso geral" : "somente leitura"})</span>
-                      </div>
-                    )}
-                  </div>
+              <Reveal delay={0.2}>
+                <Card className="glass">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Sparkles className="text-primary size-5" /> Análise da IA
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="prose-ai">
+                    <ReactMarkdown>{selected.ai_suggestion || "Sem análise disponível."}</ReactMarkdown>
+                  </CardContent>
+                </Card>
+              </Reveal>
+            </>
+          ) : loadingList ? (
+            <Skeleton className="h-96 w-full rounded-2xl" />
+          ) : (
+            <p className="text-muted-foreground text-center">Nenhum gráfico encontrado.</p>
+          )}
+        </>
+      )}
 
-                  <div className="dashboard-actions">
-                    {isOwner && (
-                      <button type="button" className="dashboard-action-button" onClick={() => navigate(`/collaborations?dashboard_id=${selected.id}`)}>
-                        <Share2 size={18} />
-                        <span>Compartilhar</span>
-                      </button>
-                    )}
+      <Dialog open={showPromptModal} onOpenChange={(open) => !open && closePromptModal()}>
+        <DialogContent className="sm:max-w-lg">
+          <form onSubmit={requestPromptUpdate} className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Sparkles className="text-primary size-5" /> Atualizar prompt
+              </DialogTitle>
+              <DialogDescription>Descreva o que você deseja analisar. A IA usará este novo prompt para reconstruir o dashboard.</DialogDescription>
+            </DialogHeader>
+            <Field>
+              <FieldLabel htmlFor="new-prompt">Novo prompt</FieldLabel>
+              <Textarea id="new-prompt" value={promptDraft} onChange={(event) => setPromptDraft(event.target.value)} placeholder="Ex: Compare o desempenho mensal por categoria e destaque os produtos com maior crescimento." className="min-h-32" autoFocus />
+              <FieldDescription>{promptDraft.trim().length} caracteres</FieldDescription>
+            </Field>
+            <DialogFooter>
+              <UiButton type="button" variant="outline" onClick={closePromptModal}>
+                Cancelar
+              </UiButton>
+              <UiButton type="submit">Continuar</UiButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-                    {isOwner && (
-                      <button type="button" className="dashboard-action-button" onClick={openAccessModal}>
-                        <UsersRound size={18} />
-                        <span>Acessos</span>
-                      </button>
-                    )}
+      <ConfirmDialog
+        open={showPromptConfirmation}
+        title="Refazer toda a análise?"
+        description={
+          <>
+            O prompt atual será substituído e todos os gráficos e a análise textual serão gerados novamente.
+            <span className="bg-muted mt-3 block rounded-lg p-3 text-sm">{promptDraft.trim()}</span>
+          </>
+        }
+        confirmLabel="Sim, refazer dashboard"
+        cancelLabel="Voltar"
+        loading={refreshing}
+        onConfirm={confirmPromptUpdate}
+        onCancel={() => {
+          setShowPromptConfirmation(false);
+          setShowPromptModal(true);
+        }}
+      />
 
-                    {!isOwner && (
-                      <button type="button" className="dashboard-action-button" onClick={leaveSharedDashboard} disabled={collaborationId === null}>
-                        <Trash2 size={18} />
-                        <span>Remover acesso</span>
-                      </button>
-                    )}
-
-                    <button type="button" className="dashboard-action-button save-chart-button" onClick={handleSaveSettings} disabled={busy || !canEdit}>
-                      <Save size={18} />
-                      <span>{savingSettings ? "Salvando..." : "Salvar"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="dashboard-action-button prompt-chart-button"
-                      onClick={openPromptModal}
-                      disabled={busy || !hasSource || !isOwner}
-                      title={hasSource ? "Alterar o prompt e refazer toda a análise" : "Este dashboard não está ligado a uma fonte de dados"}
-                    >
-                      <PencilLine size={18} />
-                      <span>Atualizar prompt</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="dashboard-action-button refresh-chart-button"
-                      onClick={() => refreshSelected()}
-                      disabled={busy || !hasSource || !isOwner}
-                      title={hasSource ? "Atualizar dashboard usando a fonte de dados atual" : "Este dashboard não está ligado a uma fonte de dados"}
-                    >
-                      <RefreshCcw size={18} />
-                      <span>{refreshing ? "Atualizando..." : "Atualizar"}</span>
-                    </button>
-
-                    <button type="button" className="dashboard-action-button export-chart-button" onClick={handleExportPdf} disabled={exportingPdf || refreshing}>
-                      <FileDown size={18} />
-                      <span>{exportingPdf ? "Exportando..." : "Exportar"}</span>
-                    </button>
-                  </div>
+      <Dialog open={showAccessModal} onOpenChange={setShowAccessModal}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Pessoas com acesso</DialogTitle>
+            <DialogDescription>Quem aceitou o convite para este dashboard.</DialogDescription>
+          </DialogHeader>
+          {access.length === 0 ? (
+            <p className="text-muted-foreground text-sm">Nenhum colaborador aceitou o convite ainda.</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {access.map((item) => (
+                <div className="flex items-center gap-3 rounded-lg border p-3" key={item.id}>
+                  <ProfileAvatar image={item.collaborator?.profile_image} name={item.collaborator?.name ?? ""} />
+                  <span className="flex flex-1 flex-col">
+                    <strong className="text-sm">@{item.collaborator?.username}</strong>
+                    <small className="text-muted-foreground">{item.collaborator?.name}</small>
+                  </span>
+                  <Badge variant="secondary">{item.permission}</Badge>
                 </div>
-
-                {charts.length > 0 ? (
-                  <>
-                    <div id="dashboard-export-area" className="dashboard-chart-list">
-                      {charts.map((chart, index) => (
-                        <div key={chart.id} className="dashboard-chart-card dashboard-chart-card-large">
-                          <ChartControls
-                            chart={chart}
-                            index={index}
-                            look={lookOf(chart.id)}
-                            editable={canEdit}
-                            onChange={(key, value) => changeLook(chart.id, key, value)}
-                            onPieColor={(slice, value) => changePieColor(chart.id, slice, value)}
-                          />
-
-                          <div className="dashboard-chart-real">
-                            <ChartView
-                              chart={chart}
-                              look={lookOf(chart.id)}
-                              path={drills[chart.id] ?? []}
-                              onDrill={(column, value) => value != null && setPath(chart.id, (path) => [...path, { column, value: String(value) }])}
-                              onDrillUp={() => setPath(chart.id, (path) => path.slice(0, -1))}
-                              onDrillReset={(depth = 0) => setPath(chart.id, (path) => path.slice(0, depth))}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="dashboard-analysis-card">
-                      <h3>Análise da IA</h3>
-                      <ReactMarkdown>{selected.ai_suggestion || "Sem análise disponível."}</ReactMarkdown>
-                    </div>
-                  </>
-                ) : (
-                  <p>Nenhum gráfico encontrado.</p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {showPromptModal && (
-            <div className="modal-overlay">
-              <form className="prompt-update-modal" onSubmit={requestPromptUpdate}>
-                <div className="prompt-update-modal-header">
-                  <div className="prompt-update-icon">
-                    <Sparkles size={22} />
-                  </div>
-
-                  <div>
-                    <span className="prompt-update-kicker">Nova direção para a IA</span>
-                    <h2>Atualizar prompt</h2>
-                  </div>
-                </div>
-
-                <p>Descreva o que você deseja analisar. A IA usará este novo prompt para reconstruir o dashboard.</p>
-
-                <label className="prompt-update-field">
-                  Novo prompt
-                  <textarea
-                    value={promptDraft}
-                    onChange={(event) => setPromptDraft(event.target.value)}
-                    placeholder="Ex: Compare o desempenho mensal por categoria e destaque os produtos com maior crescimento."
-                    autoFocus
-                  />
-                  <small>{promptDraft.trim().length} caracteres</small>
-                </label>
-
-                <div className="prompt-update-actions">
-                  <button type="button" className="modal-cancel" onClick={closePromptModal}>
-                    Cancelar
-                  </button>
-
-                  <button type="submit" className="prompt-update-primary">
-                    Continuar
-                  </button>
-                </div>
-              </form>
+              ))}
             </div>
           )}
-
-          {showPromptConfirmation && (
-            <div className="modal-overlay">
-              <div className="prompt-confirmation-modal">
-                <div className="prompt-warning-icon">
-                  <AlertTriangle size={24} />
-                </div>
-
-                <div>
-                  <span className="prompt-update-kicker">Confirme a atualização</span>
-                  <h2>Refazer toda a análise?</h2>
-                </div>
-
-                <p>O prompt atual será substituído. Todos os gráficos e a análise textual deste dashboard serão gerados novamente com base no novo pedido.</p>
-
-                <div className="prompt-preview">
-                  <span>Novo prompt</span>
-                  <strong>{promptDraft.trim()}</strong>
-                </div>
-
-                <div className="prompt-update-actions">
-                  <button
-                    type="button"
-                    className="modal-cancel"
-                    onClick={() => {
-                      setShowPromptConfirmation(false);
-                      setShowPromptModal(true);
-                    }}
-                    disabled={refreshing}
-                  >
-                    Voltar
-                  </button>
-
-                  <button type="button" className="prompt-confirm-button" onClick={confirmPromptUpdate} disabled={refreshing}>
-                    <RefreshCcw size={17} />
-                    {refreshing ? "Atualizando..." : "Sim, refazer dashboard"}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {showAccessModal && (
-            <div className="modal-overlay" onClick={() => setShowAccessModal(false)}>
-              <div className="modal-card notification-modal" onClick={(event) => event.stopPropagation()}>
-                <div className="modal-icon">
-                  <UsersRound size={22} />
-                </div>
-                <h2>Pessoas com acesso</h2>
-                {access.length === 0 ? (
-                  <p>Nenhum colaborador aceitou o convite ainda.</p>
-                ) : (
-                  <div className="notification-list">
-                    {access.map((item) => (
-                      <div className="collaborator-row" key={item.id}>
-                        <ProfileAvatar image={item.collaborator?.profile_image} name={item.collaborator?.name ?? ""} />
-                        <span>
-                          <strong>@{item.collaborator?.username}</strong>
-                          <small>{item.permission}</small>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <button type="button" className="modal-confirm" onClick={() => setShowAccessModal(false)}>
-                  Fechar
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-      </main>
-    </AppLayout>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

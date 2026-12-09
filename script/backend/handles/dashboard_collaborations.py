@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, status
 
 from script.backend.dependencies import AsideDep, CurrentUser
-from script.backend.handles.owned import not_found, owned_dashboard
+from script.backend.handles.owned import not_found, notify, owned_dashboard
 from script.backend.repository.aside.manage import Aside
 from script.backend.schema.module import (
     DashboardCollaborationCreate,
@@ -14,6 +14,8 @@ from script.backend.schema.module import (
     DeleteResponse,
     ItemList,
 )
+
+PERMISSIONS = {"read": "visualizar", "edit": "editar", "full": "controle total"}
 
 router = APIRouter(prefix="/dashboard-collaborations", tags=["dashboard-collaborations"])
 
@@ -43,6 +45,13 @@ async def _with_people(aside: Aside, item: dict[str, Any]) -> dict[str, Any]:
         "collaborator": await _person(aside, item["collaborator_user_id"]),
         "dashboard_title": dashboard["title"] if dashboard else None,
     }
+
+
+async def _names(aside: Aside, user_id: int, dashboard_id: int) -> tuple[str, str]:
+    """(the name of the user, the title of the dashboard) for a notification text."""
+    person = await _person(aside, user_id)
+    dashboard = await aside.get_dashboard(dashboard_id)
+    return (person["name"] if person else "Alguém"), (dashboard["title"] if dashboard else "um dashboard")
 
 
 @router.get("/", response_model=ItemList)
@@ -79,19 +88,31 @@ async def create_collaboration(data: DashboardCollaborationCreate, current_user:
     invitations = await aside.list_dashboard_collaborations_by_dashboard(data.dashboard_id, MAX_PER_DASHBOARD)
     existing = next((item for item in invitations if item["collaborator_user_id"] == data.collaborator_user_id), None)
 
+    item = None
     if existing is not None:
         item = await aside.update_dashboard_collaboration(
             existing["id"], {"permission": data.permission, "status": "pending"}
         )
-        if item is not None:
-            return item
-    return await aside.create_dashboard_collaboration({
-        "dashboard_id": data.dashboard_id,
-        "owner_user_id": user_id,
-        "collaborator_user_id": data.collaborator_user_id,
-        "permission": data.permission,
-        "status": "pending",
-    })
+    if item is None:
+        item = await aside.create_dashboard_collaboration({
+            "dashboard_id": data.dashboard_id,
+            "owner_user_id": user_id,
+            "collaborator_user_id": data.collaborator_user_id,
+            "permission": data.permission,
+            "status": "pending",
+        })
+
+    owner, title = await _names(aside, user_id, data.dashboard_id)
+    await notify(
+        aside, data.collaborator_user_id,
+        f'{owner} convidou você para o dashboard "{title}" ({PERMISSIONS[data.permission]}).',
+        "invitation", dashboard_id=data.dashboard_id, collaboration_id=item["id"],
+    )
+    await notify(
+        aside, user_id, f'Convite enviado para o dashboard "{title}".',
+        "invitation_sent", dashboard_id=data.dashboard_id, collaboration_id=item["id"],
+    )
+    return item
 
 
 @router.get("/{collaboration_id}")
@@ -114,6 +135,12 @@ async def update_collaboration(
     item = await aside.update_dashboard_collaboration(collaboration_id, {"permission": data.permission})
     if item is None:
         raise not_found("Collaboration")
+    owner, title = await _names(aside, item["owner_user_id"], item["dashboard_id"])
+    await notify(
+        aside, item["collaborator_user_id"],
+        f'{owner} mudou sua permissão no dashboard "{title}" para {PERMISSIONS[item["permission"]]}.',
+        "permission_changed", dashboard_id=item["dashboard_id"], collaboration_id=item["id"],
+    )
     return item
 
 
@@ -131,6 +158,14 @@ async def respond_collaboration(
     updated = await aside.update_dashboard_collaboration(collaboration_id, {"status": data.response})
     if updated is None:
         raise not_found("Pending collaboration")
+    person, title = await _names(aside, current_user["user_id"], item["dashboard_id"])
+    accepted = data.response == "accepted"
+    await notify(
+        aside, item["owner_user_id"],
+        f'{person} {"aceitou" if accepted else "recusou"} o convite para o dashboard "{title}".',
+        "invitation_accepted" if accepted else "invitation_declined",
+        dashboard_id=item["dashboard_id"], collaboration_id=item["id"],
+    )
     return updated
 
 
@@ -141,4 +176,12 @@ async def delete_collaboration(current_user: CurrentUser, aside: AsideDep, colla
     if item is None or current_user["user_id"] not in (item["owner_user_id"], item["collaborator_user_id"]):
         raise not_found("Collaboration")
     deleted = await aside.delete_dashboard_collaboration(collaboration_id)
+    if deleted:
+        by_owner = current_user["user_id"] == item["owner_user_id"]
+        person, title = await _names(aside, current_user["user_id"], item["dashboard_id"])
+        await notify(
+            aside, item["collaborator_user_id"] if by_owner else item["owner_user_id"],
+            f'{person} removeu o acesso ao dashboard "{title}".' if by_owner else f'{person} saiu do dashboard "{title}".',
+            "access_removed", dashboard_id=item["dashboard_id"],
+        )
     return {"deleted": deleted, "id": collaboration_id if deleted else None}

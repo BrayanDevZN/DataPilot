@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
-import AuthLayout from "../components/AuthLayout";
-import Input from "../components/Input";
-import Button from "../components/Button";
+import AuthLayout from "@/components/AuthLayout";
+import Button from "@/components/Button";
+import FormMessage from "@/components/FormMessage";
+import Input from "@/components/Input";
+import PasswordField from "@/components/PasswordField";
+import { FieldGroup } from "@/components/ui/field";
 
 import { resetPassword } from "../api/auth";
 import { getResetEmail, removeResetEmail } from "../utils/registerFlow";
@@ -25,7 +28,6 @@ export default function ForgotPasswordCode() {
 
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
@@ -57,39 +59,17 @@ export default function ForgotPasswordCode() {
 
   return (
     <AuthLayout title="Nova senha" subtitle="Digite o código recebido e escolha sua nova senha.">
-      <form className="code-form" onSubmit={handleUpdatePassword}>
-        <Input
-          label="Código"
-          inputMode="numeric"
-          maxLength={6}
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder="Digite o código"
-        />
+      <form onSubmit={handleUpdatePassword}>
+        <FieldGroup>
+          <Input label="Código" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} placeholder="000000" className="text-center text-xl tracking-[0.5em]" autoFocus />
+          <PasswordField label="Nova senha" value={password} onChange={setPassword} placeholder="Digite a nova senha" />
 
-        <div className="input-group">
-          <label>Nova senha</label>
+          <FormMessage error={error} success={success} />
 
-          <div className="password-field">
-            <input
-              type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Digite a nova senha"
-            />
-
-            <button type="button" onClick={() => setShowPassword((prev) => !prev)}>
-              {showPassword ? "Ocultar" : "Mostrar"}
-            </button>
-          </div>
-        </div>
-
-        {error && <p className="error-message">{error}</p>}
-        {success && <p className="success-message">{success}</p>}
-
-        <Button type="submit" disabled={loading}>
-          {loading ? "Atualizando..." : "Atualizar senha"}
-        </Button>
+          <Button type="submit" size="lg" loading={loading}>
+            {loading ? "Atualizando..." : "Atualizar senha"}
+          </Button>
+        </FieldGroup>
       </form>
     </AuthLayout>
   );

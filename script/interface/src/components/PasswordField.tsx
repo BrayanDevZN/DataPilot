@@ -1,27 +1,30 @@
-import { useState } from "react";
+import { useId, useState, type ComponentProps } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
-interface PasswordFieldProps {
+import { Field, FieldLabel } from "@/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+
+interface PasswordFieldProps extends Omit<ComponentProps<typeof InputGroupInput>, "onChange" | "type"> {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  placeholder: string;
 }
 
-export default function PasswordField({ label, value, onChange, placeholder }: PasswordFieldProps) {
+export default function PasswordField({ label, value, onChange, ...rest }: PasswordFieldProps) {
+  const id = useId();
   const [visible, setVisible] = useState(false);
 
   return (
-    <label className="settings-label settings-dp-field">
-      {label}
-      <div className="password-row settings-dp-password-row">
-        <input type={visible ? "text" : "password"} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />
-
-        <button type="button" onClick={() => setVisible((prev) => !prev)} aria-label={visible ? "Ocultar senha" : "Mostrar senha"}>
-          {visible ? <EyeOff size={17} /> : <Eye size={17} />}
-          <span>{visible ? "Ocultar" : "Mostrar"}</span>
-        </button>
-      </div>
-    </label>
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <InputGroup>
+        <InputGroupInput id={id} type={visible ? "text" : "password"} value={value} onChange={(event) => onChange(event.target.value)} {...rest} />
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton size="icon-xs" onClick={() => setVisible((prev) => !prev)} aria-label={visible ? "Ocultar senha" : "Mostrar senha"}>
+            {visible ? <EyeOff /> : <Eye />}
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+    </Field>
   );
 }

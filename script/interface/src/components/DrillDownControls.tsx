@@ -1,5 +1,7 @@
 import { ChevronLeft, Home } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+
 import type { DrillStep, HierarchyLevel } from "../utils/drillDown";
 
 interface DrillDownControlsProps {
@@ -17,32 +19,30 @@ export default function DrillDownControls({ hierarchy, path, canGoBack, onBack, 
   const currentLevel = hierarchy[Math.min(path.length, hierarchy.length - 1)];
 
   return (
-    <div className="drilldown-controls">
-      <button type="button" className="drilldown-back-button" onClick={onBack} disabled={!canGoBack} title="Voltar um nível">
-        <ChevronLeft size={16} />
-        <span>Voltar</span>
-      </button>
+    <div className="mb-2 flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" size="sm" onClick={onBack} disabled={!canGoBack}>
+        <ChevronLeft data-icon="inline-start" /> Voltar
+      </Button>
 
-      <div className="drilldown-breadcrumb" aria-label="Caminho do drill-down">
-        <button type="button" onClick={() => onReset()} disabled={!canGoBack}>
-          <Home size={14} />
-          <span>{hierarchy[0].label || hierarchy[0].column}</span>
-        </button>
+      <nav className="text-muted-foreground flex flex-wrap items-center gap-1 text-sm" aria-label="Caminho do drill-down">
+        <Button type="button" variant="ghost" size="sm" onClick={() => onReset()} disabled={!canGoBack}>
+          <Home data-icon="inline-start" /> {hierarchy[0].label || hierarchy[0].column}
+        </Button>
 
         {path.map((step, index) => (
-          <span className="drilldown-crumb" key={`${step.column}-${step.value}-${index}`}>
+          <span className="flex items-center gap-1" key={`${step.column}-${step.value}-${index}`}>
             <span>/</span>
-            <button type="button" onClick={() => onReset(index + 1)}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onReset(index + 1)}>
               {step.value}
-            </button>
+            </Button>
           </span>
         ))}
 
-        <span className="drilldown-current">
+        <span className="flex items-center gap-1">
           <span>/</span>
-          <strong>{currentLevel.label || currentLevel.column}</strong>
+          <strong className="text-foreground">{currentLevel.label || currentLevel.column}</strong>
         </span>
-      </div>
+      </nav>
     </div>
   );
 }

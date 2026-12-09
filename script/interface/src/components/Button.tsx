@@ -1,16 +1,18 @@
-import type { ReactNode } from "react";
+import type { ComponentProps } from "react";
 
-interface ButtonProps {
-  children: ReactNode;
-  type?: "button" | "submit" | "reset";
-  onClick?: () => void;
-  disabled?: boolean;
+import { Button as UiButton } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+
+interface ButtonProps extends ComponentProps<typeof UiButton> {
+  loading?: boolean;
 }
 
-export default function Button({ children, type = "button", onClick, disabled = false }: ButtonProps) {
+/** The shadcn button with a `loading` state (spinner + disabled). */
+export default function Button({ loading = false, disabled, children, ...props }: ButtonProps) {
   return (
-    <button type={type} onClick={onClick} disabled={disabled} className="primary-button">
+    <UiButton disabled={disabled || loading} {...props}>
+      {loading && <Spinner data-icon="inline-start" />}
       {children}
-    </button>
+    </UiButton>
   );
 }

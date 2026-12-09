@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import AuthLayout from "../components/AuthLayout";
-import Input from "../components/Input";
-import Button from "../components/Button";
+import AuthLayout from "@/components/AuthLayout";
+import Button from "@/components/Button";
+import FormMessage from "@/components/FormMessage";
+import Input from "@/components/Input";
+import { FieldGroup } from "@/components/ui/field";
 
 import { sendPasswordCode } from "../api/auth";
 import { saveResetEmail } from "../utils/registerFlow";
@@ -38,25 +40,17 @@ export default function ForgotPassword() {
   }
 
   return (
-    <AuthLayout title="Recuperar senha" subtitle="Digite seu e-mail para receber o código de recuperação.">
-      <form className="forgot-form" onSubmit={handleNext}>
-        <Input
-          label="E-mail"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="exemplo@gmail.com"
-        />
+    <AuthLayout title="Recuperar senha" subtitle="Digite seu e-mail para receber o código de recuperação." footer={<Link to="/" className="text-muted-foreground hover:text-primary text-sm underline-offset-4 hover:underline">Voltar ao login</Link>}>
+      <form onSubmit={handleNext}>
+        <FieldGroup>
+          <Input label="E-mail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="exemplo@gmail.com" />
 
-        {error && <p className="error-message">{error}</p>}
+          <FormMessage error={error} />
 
-        <Button type="submit" disabled={loading}>
-          {loading ? "Verificando..." : "Prosseguir"}
-        </Button>
-
-        <div className="auth-links">
-          <Link to="/">Voltar ao login</Link>
-        </div>
+          <Button type="submit" size="lg" loading={loading}>
+            {loading ? "Verificando..." : "Prosseguir"}
+          </Button>
+        </FieldGroup>
       </form>
     </AuthLayout>
   );

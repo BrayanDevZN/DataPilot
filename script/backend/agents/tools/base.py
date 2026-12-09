@@ -1,5 +1,6 @@
 """Rules shared by the Polars and Spark tools: plan validation, column resolution, execute_many."""
 
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -162,7 +163,8 @@ class BaseTools:
 
     @staticmethod
     def _norm(value: Any) -> str:
-        return str(value).strip().lower().replace("_", " ")
+        text = unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode()
+        return " ".join(text.strip().lower().replace("_", " ").split())
 
     @staticmethod
     def _as_list(value: Any) -> list:
