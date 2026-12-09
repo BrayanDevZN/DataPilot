@@ -18,8 +18,13 @@ async def lifespan(app: FastAPI):
     OPTIONALS = ["JWT_SECRET","BASE_URL", "API_KEY", "MODEL", "TEMPERATURE",
                  "URL_DB", "REDIS_HOST", "REDIS_PORT", "REDIS_PASSWORD",
                  "COOKIE_SECURE", "COOKIE_SAMESITE"]
+
+    REQUIREDS = ["ORIGIN", "RATE_LIMIT", "GLOBAL_RATE_LIMIT"]
     
     settings.get_optionals(OPTIONALS)
+    settings.get_requireds(REQUIREDS)
+
+    app.state.settings = settings
     optionals = settings.optionals
 
     app.state.jwt = Jwt(sing=settings.optionals["JWT_SECRET"])

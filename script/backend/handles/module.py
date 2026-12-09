@@ -26,12 +26,4 @@ routers = (
     collaboration_notifications_router,
 )
 
-# Routes that need no access token (the sender routes will join them when they exist).
-PUBLIC_ROUTES = {
-    "/auth",
-    "/auth/refresh",
-    "/auth/logout",
-    "/users",
-}
-
-__all__ = ["PUBLIC_ROUTES", "SessionManager", "register_exception_handlers", "routers"]
+__all__ = ["SessionManager", "register_exception_handlers", "routers"]
