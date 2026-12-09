@@ -17,7 +17,7 @@ class TemplatesTests(unittest.TestCase):
 
         self.assertEqual(
             set(templates),
-            {"auth2", "change_password", "create_account"},
+            {"auth2", "change_password", "create_account", "delete_account"},
         )
 
     def test_contents_are_html_with_code_placeholder(self) -> None:

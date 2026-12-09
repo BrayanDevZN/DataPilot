@@ -2,8 +2,8 @@
 
 <a href="https://github.com/BrayanDevZN/DataPilot">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="script/interface/public/datapilot-logo-light.svg">
-    <img src="script/interface/public/datapilot-logo-dark.svg" alt="DataPilot AI" width="460">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" alt="DataPilot" width="320">
   </picture>
 </a>
 

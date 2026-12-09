@@ -349,6 +349,7 @@ class AsideContract:
         guest = await self.user(2)
         conversation = await self.conversation(owner)
         dashboard = await self.dashboard(owner)
+        # children first: deleting a conversation or a dashboard also removes the rows that hang from it
         return [
             ("user", "users", "user_id", await self.user(3), {"name": "Renamed"}),
             ("validation", "validation", "validation_id",
@@ -356,24 +357,24 @@ class AsideContract:
             ("validation_account", "validation_account", "validation_id",
              await self.aside.create_validation_account(dict(email="z@example.com", number="123456")),
              {"used": True}),
-            ("conversation", "conversations", "id", conversation, {"title": "Renamed"}),
-            ("message", "messages", "id",
-             await self.aside.create_message(dict(conversation_id=conversation["id"], role="user", content="hi")), None),
-            ("data_source", "data_sources", "id", await self.data_source(owner), {"name": "Renamed"}),
-            ("dashboard", "dashboards", "id", dashboard, {"title": "Renamed"}),
-            ("dashboard_chart", "dashboard_charts", "id", await self.chart(dashboard), {"title": "Renamed"}),
-            ("dashboard_chart_settings", "dashboard_chart_settings", "id",
-             await self.aside.create_dashboard_chart_settings(dict(dashboard_id=dashboard["id"])),
-             {"chart_color": "#000000"}),
+            ("collaboration_notification", "collaboration_notifications", "id",
+             await self.aside.create_collaboration_notification(dict(
+                 user_id=owner["user_id"], message="hi", notification_type="invite")),
+             {"is_read": True}),
             ("dashboard_collaboration", "dashboard_collaborations", "id",
              await self.aside.create_dashboard_collaboration(dict(
                  dashboard_id=dashboard["id"], owner_user_id=owner["user_id"],
                  collaborator_user_id=guest["user_id"], permission="read")),
              {"permission": "edit"}),
-            ("collaboration_notification", "collaboration_notifications", "id",
-             await self.aside.create_collaboration_notification(dict(
-                 user_id=owner["user_id"], message="hi", notification_type="invite")),
-             {"is_read": True}),
+            ("dashboard_chart_settings", "dashboard_chart_settings", "id",
+             await self.aside.create_dashboard_chart_settings(dict(dashboard_id=dashboard["id"])),
+             {"chart_color": "#000000"}),
+            ("dashboard_chart", "dashboard_charts", "id", await self.chart(dashboard), {"title": "Renamed"}),
+            ("message", "messages", "id",
+             await self.aside.create_message(dict(conversation_id=conversation["id"], role="user", content="hi")), None),
+            ("data_source", "data_sources", "id", await self.data_source(owner), {"name": "Renamed"}),
+            ("conversation", "conversations", "id", conversation, {"title": "Renamed"}),
+            ("dashboard", "dashboards", "id", dashboard, {"title": "Renamed"}),
         ]
 
     async def test_create_get_update_delete_on_every_table(self) -> None:
@@ -402,6 +403,111 @@ class AsideContract:
                 self.assertFalse(await self.ops.key_exists(key), "delete did not drop the cache")
                 self.assertIsNone(await get(record[pk]))
                 self.assertFalse(await getattr(self.aside, f"delete_{entity}")(record[pk]))
+
+    # ----- lists, share links and the other helpers -----
+
+    async def test_lists_return_the_rows_of_their_parent(self) -> None:
+        owner, guest, other = await self.user(1), await self.user(2), await self.user(3)
+        conversation = await self.conversation(owner)
+        dashboard = await self.dashboard(owner)
+        chart = await self.chart(dashboard)
+        message = await self.aside.create_message(dict(conversation_id=conversation["id"], role="user", content="hi"))
+        source = await self.data_source(owner)
+        settings = await self.aside.create_dashboard_chart_settings(dict(dashboard_id=dashboard["id"], chart_id=chart["id"]))
+        collaboration = await self.aside.create_dashboard_collaboration(dict(
+            dashboard_id=dashboard["id"], owner_user_id=owner["user_id"],
+            collaborator_user_id=guest["user_id"], permission="read"))
+        notification = await self.aside.create_collaboration_notification(dict(
+            user_id=owner["user_id"], message="hi", notification_type="invite"))
+        await self.conversation(other)
+        await self.dashboard(other)
+
+        def ids(items: list[dict]) -> list[int]:
+            return [item["id"] for item in items]
+
+        aside = self.aside
+        self.assertEqual(ids(await aside.list_conversations_by_user(owner["user_id"])), [conversation["id"]])
+        self.assertEqual(ids(await aside.list_dashboards_by_user(owner["user_id"])), [dashboard["id"]])
+        self.assertEqual(ids(await aside.list_data_sources_by_user(owner["user_id"])), [source["id"]])
+        self.assertEqual(ids(await aside.list_messages_by_conversation(conversation["id"])), [message["id"]])
+        self.assertEqual(ids(await aside.list_dashboard_charts_by_dashboard(dashboard["id"])), [chart["id"]])
+        self.assertEqual(ids(await aside.list_dashboard_chart_settings_by_dashboard(dashboard["id"])), [settings["id"]])
+        self.assertEqual(ids(await aside.list_dashboard_collaborations_by_dashboard(dashboard["id"])), [collaboration["id"]])
+        self.assertEqual(ids(await aside.list_dashboard_collaborations_by_owner(owner["user_id"])), [collaboration["id"]])
+        self.assertEqual(ids(await aside.list_dashboard_collaborations_by_collaborator(guest["user_id"])), [collaboration["id"]])
+        self.assertEqual(ids(await aside.list_collaboration_notifications_by_user(owner["user_id"])), [notification["id"]])
+
+        self.assertEqual(await aside.list_dashboards_by_user(guest["user_id"]), [])
+        self.assertEqual(await aside.list_dashboard_collaborations_by_collaborator(owner["user_id"]), [])
+        self.assertEqual(await aside.list_messages_by_conversation(999999), [])
+
+    async def test_lists_respect_limit_and_offset(self) -> None:
+        owner = await self.user()
+        for _ in range(3):
+            await self.dashboard(owner)
+
+        first = await self.aside.list_dashboards_by_user(owner["user_id"], limit=2)
+        rest = await self.aside.list_dashboards_by_user(owner["user_id"], limit=2, offset=2)
+
+        self.assertEqual((len(first), len(rest)), (2, 1))
+        self.assertEqual(len({item["id"] for item in first + rest}), 3)
+
+    async def test_the_default_chart_settings_are_the_ones_without_a_chart(self) -> None:
+        owner = await self.user()
+        dashboard = await self.dashboard(owner)
+        chart = await self.chart(dashboard)
+        await self.aside.create_dashboard_chart_settings(dict(dashboard_id=dashboard["id"], chart_id=chart["id"]))
+        self.assertIsNone(await self.aside.get_default_dashboard_chart_settings(dashboard["id"]))
+
+        default = await self.aside.create_dashboard_chart_settings(dict(dashboard_id=dashboard["id"]))
+
+        found = await self.aside.get_default_dashboard_chart_settings(dashboard["id"])
+        self.assertEqual(found["id"], default["id"])
+        self.assertIsNone(found["chart_id"])
+
+    async def test_mark_all_notifications_read_drops_the_cached_copies(self) -> None:
+        owner, other = await self.user(1), await self.user(2)
+        mine = [
+            await self.aside.create_collaboration_notification(dict(user_id=owner["user_id"], message=str(n), notification_type="invite"))
+            for n in range(2)
+        ]
+        theirs = await self.aside.create_collaboration_notification(dict(user_id=other["user_id"], message="x", notification_type="invite"))
+
+        self.assertEqual(await self.aside.mark_all_collaboration_notifications_read(owner["user_id"]), 2)
+        self.assertEqual(await self.aside.mark_all_collaboration_notifications_read(owner["user_id"]), 0)
+
+        for item in mine:
+            self.assertTrue((await self.aside.get_collaboration_notification(item["id"]))["is_read"])
+        self.assertFalse((await self.aside.get_collaboration_notification(theirs["id"]))["is_read"])
+
+    async def test_share_links(self) -> None:
+        owner = await self.user()
+        dashboard = await self.dashboard(owner)
+        data = dict(dashboard_id=dashboard["id"], owner_user_id=owner["user_id"], token="tok-123", permission="read")
+
+        link = await self.aside.create_dashboard_share_link(data)
+
+        self.assertEqual(link["uses"], 0)
+        key = self.key("dashboard_share_links", "id", link["id"])
+        self.assertTrue(await self.ops.key_exists(key))
+        self.assertEqual(await self.aside.get_dashboard_share_link(link["id"]), link)
+        self.assertEqual((await self.aside.get_dashboard_share_link_by_token("tok-123"))["id"], link["id"])
+        self.assertIsNone(await self.aside.get_dashboard_share_link_by_token("nope"))
+        self.assertEqual(
+            [item["id"] for item in await self.aside.list_dashboard_share_links_by_dashboard(dashboard["id"])], [link["id"]]
+        )
+
+        await self.aside.count_dashboard_share_link_use(link)
+        await self.aside.count_dashboard_share_link_use(link)
+
+        self.assertFalse(await self.ops.key_exists(key), "counting a use did not drop the old copy")
+        self.assertEqual((await self.aside.get_dashboard_share_link(link["id"]))["uses"], 2)
+        self.assertEqual((await self.aside.get_dashboard_share_link_by_token("tok-123"))["uses"], 2)
+
+        self.assertTrue(await self.aside.delete_dashboard_share_link(link["id"]))
+        self.assertIsNone(await self.aside.get_dashboard_share_link(link["id"]))
+        self.assertIsNone(await self.aside.get_dashboard_share_link_by_token("tok-123"))
+        self.assertFalse(await self.aside.delete_dashboard_share_link(link["id"]))
 
     async def test_every_cached_key_has_a_ttl(self) -> None:
         await self.table_cases()
@@ -489,7 +595,7 @@ class AsideCoverageTests(unittest.TestCase):
                 continue
             missing.append(name)
 
-        self.assertEqual(len(methods), 47)
+        self.assertEqual(len(methods), 66)
         self.assertEqual(missing, [])
 
 

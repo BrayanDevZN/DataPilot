@@ -368,6 +368,60 @@ class RoutesTests(unittest.TestCase):
 
     # ----- 06 data sources -----
 
+    def test_32_share_links(self) -> None:
+        a, b = self.a, self.b
+        created = self.expect(a("POST", "/dashboards/", json={"title": "Com link"}), 201)
+        did = created["id"]
+        self.expect(a("POST", "/dashboard-share-links/", json={"dashboard_id": did, "permission": "owner"}), 422)
+        self.expect(a("POST", "/dashboard-share-links/", json={"dashboard_id": did, "expires_in_days": 2}), 422)
+        self.expect(b("POST", "/dashboard-share-links/", json={"dashboard_id": did}), 404)  # not the owner
+
+        link = self.expect(a("POST", "/dashboard-share-links/", json={"dashboard_id": did, "permission": "read", "expires_in_days": 7}), 201)
+        token = link["token"]
+        self.assertEqual((link["permission"], link["uses"]), ("read", 0))
+        self.assertIn(link["id"], [item["id"] for item in self.expect(a("GET", "/dashboard-share-links/", params={"dashboard_id": did}), 200)["items"]])
+        self.expect(b("GET", "/dashboard-share-links/", params={"dashboard_id": did}), 404)
+
+        self.expect(self.anon("GET", "/dashboard-share-links/preview", params={"token": token}), 401)
+        self.expect(b("GET", "/dashboard-share-links/preview", params={"token": "x" * 40}), 404)
+        preview = self.expect(b("GET", "/dashboard-share-links/preview", params={"token": token}), 200)
+        self.assertEqual((preview["dashboard_id"], preview["permission"], preview["is_owner"]), (did, "read", False))
+        self.expect(a("POST", "/dashboard-share-links/join", json={"token": token}), 400)  # the owner
+
+        self.expect(b("GET", f"/dashboards/{did}"), 404)
+        joined = self.expect(b("POST", "/dashboard-share-links/join", json={"token": token}), 200)
+        self.assertEqual((joined["status"], joined["permission"]), ("accepted", "read"))
+        self.expect(b("GET", f"/dashboards/{did}"), 200)
+        again = self.expect(b("POST", "/dashboard-share-links/join", json={"token": token}), 200)
+        self.assertTrue(again["already_had_access"])
+        self.assertEqual(self.expect(a("GET", "/dashboard-share-links/", params={"dashboard_id": did}), 200)["items"][0]["uses"], 1)
+
+        self.expect(b("DELETE", "/dashboard-share-links/", params={"link_id": link["id"]}), 404)  # not the owner
+        self.assertTrue(self.expect(a("DELETE", "/dashboard-share-links/", params={"link_id": link["id"]}), 200)["deleted"])
+        self.expect(b("GET", "/dashboard-share-links/preview", params={"token": token}), 404)  # revoked
+        self.expect(b("GET", f"/dashboards/{did}"), 200)  # the people who already joined keep the access
+
+        self.expect(a("DELETE", "/dashboards/", params={"dashboard_id": did}), 202)
+
+    def test_33_delete_account_email(self) -> None:
+        a = self.a
+        self.expect(self.anon("POST", "/sender/delete-account"), 401)
+        sent = self.expect(a("POST", "/sender/delete-account"), 202)
+        self.assertEqual((sent["sent"], sent["type"], sent["email"]), (True, "delete_account", a.email))
+        self.assertNotIn("code", sent)
+        self.assertIsNotNone(read_code("delete_account", a.email), "The code was not found in the cache")
+        # this account has a password, so the code is not needed (and not used) to delete it
+        self.expect(a("GET", "/users/"), 200)
+
+    def test_34_admin_routes_are_closed_to_users(self) -> None:
+        a = self.a
+        for method, path in (("GET", "/admin/stats"), ("GET", "/admin/users"), ("GET", "/admin/dashboards")):
+            with self.subTest(route=f"{method} {path}"):
+                self.assertEqual(self.anon(method, path).status_code, 401)
+                self.assertEqual(a(method, path).status_code, 403)
+        self.expect(a("POST", "/admin/notifications", json={"message": "oi"}), 403, 422)
+        self.assertIn("available", self.expect(self.anon("GET", "/admin/bootstrap"), 200))
+
     def test_40_data_sources(self) -> None:
         a, b = self.a, self.b
         empty = self.expect(a("GET", "/data-sources/"), 200)
@@ -508,6 +562,9 @@ class RoutesTests(unittest.TestCase):
             ("DELETE", "/collaboration-notifications/?notification_id=1"),
             ("GET", "/data-sources/"), ("GET", "/data-sources/linked-dashboards?data_source_id=1"), ("GET", "/data-sources/1"),
             ("PATCH", "/data-sources/?data_source_id=1"), ("POST", "/data-sources/file"), ("PATCH", "/data-sources/file?data_source_id=1"), ("DELETE", "/data-sources/?data_source_id=1"),
+            ("GET", "/dashboard-share-links/?dashboard_id=1"), ("POST", "/dashboard-share-links/"), ("DELETE", "/dashboard-share-links/?link_id=1"),
+            ("GET", "/dashboard-share-links/preview?token=" + "x" * 40), ("POST", "/dashboard-share-links/join"),
+            ("POST", "/sender/delete-account"), ("GET", "/admin/stats"),
             ("POST", "/agents/chat"), ("POST", "/agents/chat-intent"), ("POST", "/agents/analysis"), ("POST", "/agents/multi-analysis"),
             ("POST", "/agents/data"), ("POST", "/agents/dashboard"), ("POST", "/agents/dashboard-planner"),
             ("POST", "/agents/dashboard-general"), ("POST", "/agents/dashboard-specific"),
