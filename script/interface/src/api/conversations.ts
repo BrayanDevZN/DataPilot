@@ -1,5 +1,5 @@
 import { del, get, patch, post } from "./client";
-import type { Conversation, ItemList, Message, MessageRole } from "../types";
+import type { Attachment, Conversation, ItemList, Message, MessageRole } from "../types";
 
 const LIMIT = 1000;
 
@@ -19,5 +19,16 @@ export async function getConversationMessages(conversationId: number): Promise<M
   return list.items;
 }
 
-export const saveMessage = (conversationId: number, role: MessageRole, content: string) =>
-  post<Message>("/messages/", { json: { conversation_id: conversationId, role, content } });
+export const saveMessage = (conversationId: number, role: MessageRole, content: string, attachments: Attachment[] = []) =>
+  post<Message>("/messages/", { json: { conversation_id: conversationId, role, content, attachments } });
+
+/** The attachments of a stored message (the column holds JSON text). */
+export function attachmentsOf(message: Pick<Message, "attachments">): Attachment[] {
+  if (!message.attachments) return [];
+  try {
+    const parsed: unknown = JSON.parse(message.attachments);
+    return Array.isArray(parsed) ? (parsed as Attachment[]) : [];
+  } catch {
+    return [];
+  }
+}

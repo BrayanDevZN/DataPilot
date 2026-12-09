@@ -43,11 +43,20 @@ export interface Conversation {
 
 export type MessageRole = "user" | "assistant";
 
+export interface Attachment {
+  kind: "image" | "audio";
+  /** A data URL. */
+  data: string;
+  name?: string | null;
+}
+
 export interface Message {
   id: number;
   conversation_id: number;
   role: MessageRole;
   content: string;
+  /** JSON text of the Attachment list; null when there is none. */
+  attachments: string | null;
   created_at: string;
 }
 
@@ -152,4 +161,23 @@ export interface Notification {
   notification_type: string;
   is_read: boolean;
   created_at: string;
+}
+
+export interface ShareLink {
+  id: number;
+  dashboard_id: number;
+  token: string;
+  permission: Permission;
+  /** UTC date; null when the link never expires. */
+  expires_at: string | null;
+  uses: number;
+  created_at: string;
+}
+
+export interface ShareLinkPreview {
+  dashboard_id: number;
+  dashboard_title: string;
+  permission: Permission;
+  owner: PublicUser | null;
+  is_owner: boolean;
 }

@@ -82,7 +82,7 @@ async def _load_context(cache: CacheManager, analysis_id: UUID, user_id: int) ->
 
 @router.post("/chat", response_model=AgentTextResponse)
 async def run_chat_agent(data: ChatAgentRequest, _current_user: CurrentUser, agents: AgentsDep):
-    return {"output": await agents.chat(data.question, _history(data.history))}
+    return {"output": await agents.chat(data.question, _history(data.history), data.images)}
 
 
 @router.post("/chat-intent", response_model=AgentTextResponse)

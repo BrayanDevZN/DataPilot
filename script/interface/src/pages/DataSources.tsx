@@ -344,7 +344,7 @@ export default function DataSources() {
     <div className="mx-auto flex max-w-7xl flex-col gap-5">
       <Reveal>
         <Card className="glass relative overflow-hidden">
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-cyan-400/10 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-chart-2/10 to-transparent" />
           <CardHeader className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-1.5">
               <Badge variant="secondary" className="w-fit gap-1.5">

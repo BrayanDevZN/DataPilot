@@ -12,6 +12,7 @@ from script.backend.repository.aside.dashboards import DashboardAside
 from script.backend.repository.aside.dashboard_charts import DashboardChartAside
 from script.backend.repository.aside.dashboard_chart_settings import DashboardChartSettingsAside
 from script.backend.repository.aside.dashboard_collaborations import DashboardCollaborationAside
+from script.backend.repository.aside.dashboard_share_links import DashboardShareLinkAside
 from script.backend.repository.aside.collaboration_notifications import CollaborationNotificationAside
 from script.backend.repository.cache.manage import CacheManager
 from script.backend.repository.database.manage import Database
@@ -28,6 +29,7 @@ class Aside(
     DashboardChartAside,
     DashboardChartSettingsAside,
     DashboardCollaborationAside,
+    DashboardShareLinkAside,
     CollaborationNotificationAside,
 ):
     def __init__(self, cache: CacheManager, database: Database) -> None:

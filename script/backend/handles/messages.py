@@ -29,7 +29,12 @@ async def create_message(data: MessageCreate, current_user: CurrentUser, aside: 
     await owned_conversation(aside, data.conversation_id, current_user["user_id"])
 
     message = await aside.create_message(
-        {"conversation_id": data.conversation_id, "role": data.role, "content": data.content}
+        {
+            "conversation_id": data.conversation_id,
+            "role": data.role,
+            "content": data.content,
+            "attachments": data.attachments_json(),
+        }
     )
     # A new message moves the conversation to the top of the list.
     await aside.update_conversation(data.conversation_id, {"updated_at": datetime.now()})

@@ -13,6 +13,7 @@ import { Separator } from "@/components/ui/separator";
 
 import { login, sendAuth2Code } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
+import { takeDestination } from "../utils/afterLogin";
 import { errorMessage } from "../utils/errors";
 
 export default function Login() {
@@ -27,7 +28,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (status === "authenticated") navigate("/home");
+    if (status === "authenticated") navigate(takeDestination());
   }, [status, navigate]);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -51,7 +52,7 @@ export default function Login() {
       if (!response.authenticated || !response.user) throw new Error("E-mail ou senha inválidos.");
 
       setUser(response.user);
-      navigate("/home");
+      navigate(takeDestination());
     } catch (err) {
       setError(errorMessage(err, "Erro ao fazer login."));
     } finally {

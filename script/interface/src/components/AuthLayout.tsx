@@ -50,7 +50,7 @@ export default function AuthLayout({ title, subtitle, children, footer }: AuthLa
             {FEATURES.map(({ icon: Icon, title: featureTitle, text }, index) => (
               <motion.li key={featureTitle} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 + index * 0.12 }}>
                 <Tilt max={5} className="glass flex items-center gap-4 rounded-2xl p-4">
-                  <span className="bg-primary/15 text-primary grid size-11 shrink-0 place-items-center rounded-xl">
+                  <span className="bg-brand text-primary-foreground grid size-11 shrink-0 place-items-center rounded-xl shadow-lg shadow-primary/20">
                     <Icon className="size-5" />
                   </span>
                   <span className="flex flex-col">
@@ -68,7 +68,7 @@ export default function AuthLayout({ title, subtitle, children, footer }: AuthLa
         <Logo className="lg:hidden" />
 
         <motion.div initial={{ opacity: 0, y: 24, rotateX: 8 }} animate={{ opacity: 1, y: 0, rotateX: 0 }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }} className="scene w-full max-w-md">
-          <Card className="glass shadow-primary/10 shadow-2xl">
+          <Card className="glass gradient-border shadow-primary/10 shadow-2xl">
             <CardHeader>
               <CardTitle className="text-2xl">{title}</CardTitle>
               <CardDescription>{subtitle}</CardDescription>

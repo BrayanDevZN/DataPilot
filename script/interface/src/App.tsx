@@ -15,6 +15,7 @@ import ForgotPassword from "./pages/ForgotPassword";
 import ForgotPasswordCode from "./pages/ForgotPasswordCode";
 import Help from "./pages/Help";
 import Home from "./pages/Home";
+import JoinDashboard from "./pages/JoinDashboard";
 import Login from "./pages/Login";
 import ProfilePhotoSetup from "./pages/ProfilePhotoSetup";
 import Register from "./pages/Register";
@@ -62,6 +63,7 @@ export default function App() {
             />
             <Route path="/data-sources" element={<DataSources />} />
             <Route path="/collaborations" element={<Collaborations />} />
+            <Route path="/join/:token" element={<JoinDashboard />} />
             <Route path="/chat" element={<Chat />} />
             <Route path="/chat/:conversationId" element={<Chat />} />
             <Route path="/help" element={<Help />} />

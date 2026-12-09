@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from langchain_core.messages import HumanMessage
+
 from script.backend.agents.prompts.file import get_prompts, render_prompt
 from script.backend.agents.response import Response
 
@@ -22,10 +24,17 @@ class ChatAgent(Response):
         question: str,
         *,
         history: list[dict[str, Any]] | None = None,
+        images: list[str] | None = None,
     ) -> str:
-        message = await self.response(render_prompt(
+        """`images` are data URLs of pictures the user attached; the model (it must see images) looks at them."""
+        prompt = render_prompt(
             self.prompt,
             QUESTION=question,
             HISTORY=history or [],
-        ))
-        return message.text
+        )
+        if not images:
+            return (await self.response(prompt)).text
+
+        content: list[str | dict[str, Any]] = [{"type": "text", "text": prompt}]
+        content += [{"type": "image_url", "image_url": {"url": image}} for image in images]
+        return (await self.response([HumanMessage(content=content)])).text

@@ -6,6 +6,7 @@ import Button from "@/components/Button";
 import Loading from "@/components/Loading";
 import { Reveal } from "@/components/motion/Reveal";
 import ProfileAvatar from "@/components/ProfileAvatar";
+import ShareLinkCard from "@/components/ShareLinkCard";
 import { Badge } from "@/components/ui/badge";
 import { Button as UiButton } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -144,7 +145,7 @@ export default function Collaborations() {
               <UsersRound /> Colaborações
             </Badge>
             <CardTitle className="text-2xl sm:text-3xl">Compartilhe análises com sua equipe</CardTitle>
-            <CardDescription>Encontre pessoas pelo nome de usuário e escolha exatamente o que elas podem fazer.</CardDescription>
+            <CardDescription>Convide pessoas pelo nome de usuário ou crie um link, e escolha exatamente o que elas podem fazer.</CardDescription>
           </CardHeader>
         </Card>
       </Reveal>
@@ -276,6 +277,10 @@ export default function Collaborations() {
           </Reveal>
         </div>
       )}
+
+      <Reveal delay={0.18}>
+        <ShareLinkCard dashboardId={selectedDashboardId ? Number(selectedDashboardId) : null} />
+      </Reveal>
 
       <Reveal delay={0.2}>
         <Card className="glass">

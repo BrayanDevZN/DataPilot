@@ -13,6 +13,7 @@ from script.backend.repository.database.operations.dashboards import DashboardOp
 from script.backend.repository.database.operations.dashboard_charts import DashboardChartOperations
 from script.backend.repository.database.operations.dashboard_chart_settings import DashboardChartSettingsOperations
 from script.backend.repository.database.operations.dashboard_collaborations import DashboardCollaborationOperations
+from script.backend.repository.database.operations.dashboard_share_links import DashboardShareLinkOperations
 from script.backend.repository.database.operations.collaboration_notifications import CollaborationNotificationOperations
 
 
@@ -27,6 +28,7 @@ class Operations(
     DashboardChartOperations,
     DashboardChartSettingsOperations,
     DashboardCollaborationOperations,
+    DashboardShareLinkOperations,
     CollaborationNotificationOperations,
 ):
     def __init__(self, session_maker: async_sessionmaker[AsyncSession]) -> None:

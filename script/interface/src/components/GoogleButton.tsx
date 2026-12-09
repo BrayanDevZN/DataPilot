@@ -5,6 +5,7 @@ import { Separator } from "@/components/ui/separator";
 
 import { GOOGLE_CLIENT_ID, loginWithGoogle } from "../api/google";
 import { useAuth } from "../auth/AuthContext";
+import { takeDestination } from "../utils/afterLogin";
 import { errorMessage } from "../utils/errors";
 
 const SCRIPT_URL = "https://accounts.google.com/gsi/client";
@@ -66,7 +67,7 @@ export default function GoogleButton({ onError, intent = "login" }: GoogleButton
         const response = await loginWithGoogle(credential, intent);
         if (!response.authenticated || !response.user) throw new Error("Não foi possível entrar com o Google.");
         setUser(response.user);
-        navigate("/home");
+        navigate(takeDestination());
       } catch (err) {
         onError(errorMessage(err, "Erro ao entrar com o Google."));
       } finally {

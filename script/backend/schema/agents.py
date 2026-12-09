@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import Field, model_validator
 
 from .common import StrictSchema
+from .messages import ImageData
 
 
 class AgentHistoryMessage(StrictSchema):
@@ -20,6 +21,7 @@ class AgentTextResponse(StrictSchema):
 class ChatAgentRequest(StrictSchema):
     question: str = Field(min_length=1, max_length=20_000)
     history: list[AgentHistoryMessage] = Field(default_factory=list, max_length=200)
+    images: list[ImageData] = Field(default_factory=list, max_length=4)  # pictures the model looks at
 
 
 class ChatIntentAgentRequest(ChatAgentRequest):

@@ -35,7 +35,7 @@ interface ChartViewProps {
   onDrillReset: (depth?: number) => void;
 }
 
-const AXIS = { stroke: "#94a3b8" };
+const AXIS = { stroke: "#a5a3c7" };
 interface TickProps {
   x: string | number;
   y: string | number;
@@ -221,7 +221,7 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
         {xAxis}
         {yAxis()}
         {tooltip}
-        <Line type="monotone" dataKey={y as string} name={name} stroke={look.chartColor} strokeWidth={4} dot={{ r: 5, fill: look.chartColor, cursor }} />
+        <Line animationDuration={900} animationEasing="ease-out" type="monotone" dataKey={y as string} name={name} stroke={look.chartColor} strokeWidth={4} dot={{ r: 5, fill: look.chartColor, cursor }} />
       </LineChart>,
     );
   }
@@ -233,7 +233,7 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
         {xAxis}
         {yAxis()}
         {tooltip}
-        <Area type="monotone" dataKey={y as string} name={name} stroke={look.chartColor} fill={look.chartColor} fillOpacity={0.24} strokeWidth={4} />
+        <Area animationDuration={900} animationEasing="ease-out" type="monotone" dataKey={y as string} name={name} stroke={look.chartColor} fill={look.chartColor} fillOpacity={0.24} strokeWidth={4} />
       </AreaChart>,
     );
   }
@@ -243,7 +243,7 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
       <PieChart>
         {tooltip}
         {look.showLegend && <Legend verticalAlign="bottom" height={70} wrapperStyle={{ color: look.xAxisTextColor, fontWeight: 700, fontSize: 13 }} />}
-        <Pie data={data} dataKey={y as string} nameKey={x as string} innerRadius={type === "donut" ? "40%" : 0} outerRadius="80%" cy="45%" label onClick={drillClick} cursor={cursor}>
+        <Pie animationDuration={900} animationEasing="ease-out" data={data} dataKey={y as string} nameKey={x as string} innerRadius={type === "donut" ? "40%" : 0} outerRadius="80%" cy="45%" label onClick={drillClick} cursor={cursor}>
           {data.map((_, index) => (
             <Cell key={`slice-${index}`} fill={pieColor(look, index)} />
           ))}
@@ -271,7 +271,7 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
         <XAxis type="number" tick={{ fill: look.xAxisTextColor, fontSize: 12, fontWeight: 700 }} axisLine={AXIS} tickLine={AXIS} />
         <YAxis dataKey={x as string} type="category" width={120} tick={{ fill: look.yAxisTextColor, fontSize: 12, fontWeight: 700 }} axisLine={AXIS} tickLine={AXIS} />
         {tooltip}
-        <Bar dataKey={y as string} name={name} fill={look.chartColor} radius={[0, 10, 10, 0]} maxBarSize={Math.min(barSize(look.barStyle), 46)} minPointSize={4} onClick={drillClick} cursor={cursor} />
+        <Bar animationDuration={900} animationEasing="ease-out" dataKey={y as string} name={name} fill={look.chartColor} radius={[0, 10, 10, 0]} maxBarSize={Math.min(barSize(look.barStyle), 46)} minPointSize={4} onClick={drillClick} cursor={cursor} />
       </BarChart>,
     );
   }
@@ -282,7 +282,7 @@ export default function ChartView({ chart, look, path, onDrill, onDrillUp, onDri
       {xAxis}
       {yAxis()}
       {tooltip}
-      <Bar dataKey={y as string} name={name} fill={look.chartColor} radius={barRadius(look.barStyle)} maxBarSize={barSize(look.barStyle)} minPointSize={4} onClick={drillClick} cursor={cursor} />
+      <Bar animationDuration={900} animationEasing="ease-out" dataKey={y as string} name={name} fill={look.chartColor} radius={barRadius(look.barStyle)} maxBarSize={barSize(look.barStyle)} minPointSize={4} onClick={drillClick} cursor={cursor} />
     </BarChart>,
   );
 }

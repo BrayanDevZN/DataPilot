@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { BarChart3, Bell, MessageSquareText, Plus, Search } from "lucide-react";
+import { BarChart3, Bell, Database, FileQuestion, Home, MessageSquareText, Plus, Search, Settings, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
 
 import Aurora from "@/components/brand/Aurora";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -14,9 +14,27 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 
 import { getConversations } from "../../api/conversations";
 import { getDashboards } from "../../api/dashboards";
-import type { Conversation, Dashboard } from "../../types";
+import { getDataSources } from "../../api/dataSources";
+import type { Conversation, Dashboard, DataSource } from "../../types";
 import { emit, listenUnreadNotifications } from "../../utils/appEvents";
+import { rank, type Searchable } from "../../utils/search";
 import AppSidebar from "./AppSidebar";
+
+interface Result extends Searchable {
+  key: string;
+  kind: "Página" | "Dashboard" | "Chat" | "Fonte de dados";
+  icon: LucideIcon;
+  path: string;
+  state?: unknown;
+}
+
+const PAGES: Result[] = [
+  { key: "p-home", kind: "Página", icon: Home, title: "Início", keywords: "home painel resumo", path: "/home" },
+  { key: "p-sources", kind: "Página", icon: Database, title: "Fontes de Dados", keywords: "planilha arquivo csv excel dados upload", path: "/data-sources" },
+  { key: "p-collab", kind: "Página", icon: UsersRound, title: "Colaborações", keywords: "compartilhar convite acesso equipe", path: "/collaborations" },
+  { key: "p-settings", kind: "Página", icon: Settings, title: "Configurações", keywords: "perfil senha conta segurança foto", path: "/settings" },
+  { key: "p-help", kind: "Página", icon: FileQuestion, title: "Ajuda", keywords: "suporte duvidas como usar", path: "/help" },
+];
 
 const TITLES: [string, string][] = [
   ["/dashboards", "Dashboards"],
@@ -35,6 +53,8 @@ export default function AppShell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [dashboards, setDashboards] = useState<Dashboard[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [sources, setSources] = useState<DataSource[]>([]);
+  const [query, setQuery] = useState("");
   const [unread, setUnread] = useState(0);
 
   useEffect(() => listenUnreadNotifications(setUnread), []);
@@ -52,13 +72,37 @@ export default function AppShell() {
 
   useEffect(() => {
     if (!searchOpen) return;
-    Promise.all([getDashboards(), getConversations()])
-      .then(([dashboardList, conversationList]) => {
+    setQuery("");
+    Promise.all([getDashboards(), getConversations(), getDataSources().catch(() => [] as DataSource[])])
+      .then(([dashboardList, conversationList, sourceList]) => {
         setDashboards(dashboardList);
         setConversations(conversationList);
+        setSources(sourceList);
       })
       .catch((err) => console.error("Erro ao carregar pesquisa:", err));
   }, [searchOpen]);
+
+  const everything = useMemo<Result[]>(
+    () => [
+      ...PAGES,
+      ...dashboards.map((dashboard): Result => ({ key: `d${dashboard.id}`, kind: "Dashboard", icon: BarChart3, title: dashboard.title, keywords: `dashboard grafico ${dashboard.prompt ?? ""}`, path: `/dashboards?dashboard_id=${dashboard.id}` })),
+      ...conversations.map((chat): Result => ({ key: `c${chat.id}`, kind: "Chat", icon: MessageSquareText, title: chat.title || `Conversa #${chat.id}`, keywords: "chat conversa ia", path: `/chat/${chat.id}`, state: { title: chat.title } })),
+      ...sources.map((source): Result => ({ key: `s${source.id}`, kind: "Fonte de dados", icon: Database, title: source.name, keywords: `fonte dados ${source.file_name}`, path: "/data-sources" })),
+    ],
+    [dashboards, conversations, sources],
+  );
+
+  const typed = query.trim().length > 0;
+  const similar = useMemo(() => (typed ? rank(query, everything) : []), [typed, query, everything]);
+  const suggestions = useMemo(() => {
+    const first = (kind: Result["kind"], count: number) => everything.filter((item) => item.kind === kind).slice(0, count);
+    return [
+      { heading: "Ir para", items: PAGES },
+      { heading: "Dashboards", items: first("Dashboard", 4) },
+      { heading: "Chats", items: first("Chat", 4) },
+      { heading: "Fontes de dados", items: first("Fonte de dados", 3) },
+    ].filter((group) => group.items.length > 0);
+  }, [everything]);
 
   const pick = useMemo(
     () => (path: string, state?: unknown) => {
@@ -114,25 +158,40 @@ export default function AppShell() {
         </SidebarInset>
 
         <CommandDialog open={searchOpen} onOpenChange={setSearchOpen} title="Pesquisar" description="Encontre dashboards e chats">
-          <Command>
-          <CommandInput placeholder="Pesquisar dashboards e chats..." />
-          <CommandList>
-            <CommandEmpty>Nenhum resultado encontrado.</CommandEmpty>
-            <CommandGroup heading="Dashboards">
-              {dashboards.map((dashboard) => (
-                <CommandItem key={dashboard.id} value={`dashboard ${dashboard.title}`} onSelect={() => pick(`/dashboards?dashboard_id=${dashboard.id}`)}>
-                  <BarChart3 /> {dashboard.title}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-            <CommandGroup heading="Chats">
-              {conversations.map((chat) => (
-                <CommandItem key={chat.id} value={`chat ${chat.title} ${chat.id}`} onSelect={() => pick(`/chat/${chat.id}`, { title: chat.title })}>
-                  <MessageSquareText /> {chat.title || `Conversa #${chat.id}`}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
+          {/* the list is ranked by similarity in utils/search.ts, so cmdk's own filter is off */}
+          <Command shouldFilter={false}>
+            <CommandInput value={query} onValueChange={setQuery} placeholder="Pesquisar dashboards, chats, fontes e páginas..." />
+            <CommandList>
+              {typed && similar.length === 0 && <CommandEmpty>Nada parecido com &ldquo;{query.trim()}&rdquo;. Tente outra palavra.</CommandEmpty>}
+
+              {typed ? (
+                <CommandGroup heading="Mais parecidos">
+                  {similar.map((item, index) => (
+                    <CommandItem key={item.key} value={item.key} onSelect={() => pick(item.path, item.state)}>
+                      <item.icon />
+                      <span className="truncate">{item.title}</span>
+                      {index === 0 && (
+                        <Badge variant="secondary" className="gap-1">
+                          <Sparkles /> melhor resultado
+                        </Badge>
+                      )}
+                      <span className="text-muted-foreground ml-auto text-xs">{item.kind}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ) : (
+                suggestions.map((group) => (
+                  <CommandGroup key={group.heading} heading={group.heading}>
+                    {group.items.map((item) => (
+                      <CommandItem key={item.key} value={item.key} onSelect={() => pick(item.path, item.state)}>
+                        <item.icon />
+                        <span className="truncate">{item.title}</span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ))
+              )}
+            </CommandList>
           </Command>
         </CommandDialog>
       </SidebarProvider>

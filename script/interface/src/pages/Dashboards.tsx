@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import ReactMarkdown from "react-markdown";
 import { toast } from "sonner";
 import { BarChart3, FileDown, PencilLine, RefreshCcw, Save, Share2, Sparkles, Trash2, UsersRound } from "lucide-react";
 
@@ -9,7 +8,9 @@ import Button from "@/components/Button";
 import ChartControls from "@/components/ChartControls";
 import ChartView from "@/components/ChartView";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import AiProgress from "@/components/AiProgress";
 import Loading from "@/components/Loading";
+import StreamText from "@/components/motion/StreamText";
 import { Reveal, stagger } from "@/components/motion/Reveal";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,9 @@ import { takeCreatedDashboardHandoff } from "../utils/dashboardHandoff";
 import type { DrillStep } from "../utils/drillDown";
 import { errorMessage } from "../utils/errors";
 
+/** The analysis of a dashboard is written out the first time it is shown in this visit, not on every return. */
+const streamed = new Set<string>();
+
 export default function Dashboards() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -38,6 +42,7 @@ export default function Dashboards() {
 
   const [dashboards, setDashboards] = useState<Dashboard[]>([]);
   const [selected, setSelected] = useState<DashboardDetail | null>(null);
+  const [refreshStatus, setRefreshStatus] = useState("");
   const [looks, setLooks] = useState<Record<number, Look>>({});
   const [drills, setDrills] = useState<Record<number, DrillStep[]>>({});
 
@@ -212,7 +217,7 @@ export default function Dashboards() {
     try {
       setRefreshing(true);
       setError("");
-      const refreshed = await refreshDashboard(selected, prompt);
+      const refreshed = await refreshDashboard(selected, prompt, setRefreshStatus);
       setSelected(refreshed);
       setDashboards(await getDashboards());
       toast.success("Dashboard atualizado com sucesso.");
@@ -279,7 +284,11 @@ export default function Dashboards() {
         </Empty>
       ) : (
         <>
-          {refreshing && <Loading overlay label="Reconstruindo dashboard" description="A IA está recalculando os gráficos e preparando uma nova análise." />}
+          {refreshing && (
+            <div className="bg-background/70 fixed inset-0 z-50 grid place-items-center p-4 backdrop-blur-sm">
+              <AiProgress className="w-full max-w-md" current={refreshStatus} description="Recalculando os gráficos e preparando uma nova análise." />
+            </div>
+          )}
 
           <Reveal>
             <Card className="glass">
@@ -321,7 +330,7 @@ export default function Dashboards() {
               <div id="dashboard-export-area" className="flex flex-col gap-5 bg-transparent">
                 {charts.map((chart, index) => (
                   <Reveal key={chart.id} delay={stagger(index, 0.08)}>
-                    <Card className="glass hover:border-primary/40 transition-colors">
+                    <Card className="glass glass-hover">
                       <CardContent>
                         <ChartControls
                           chart={chart}
@@ -353,8 +362,8 @@ export default function Dashboards() {
                       <Sparkles className="text-primary size-5" /> Análise da IA
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="prose-ai">
-                    <ReactMarkdown>{selected.ai_suggestion || "Sem análise disponível."}</ReactMarkdown>
+                  <CardContent>
+                    <StreamText key={`${selected.id}:${selected.ai_suggestion}`} text={selected.ai_suggestion || "Sem análise disponível."} animate={!streamed.has(`${selected.id}:${selected.ai_suggestion}`)} onDone={() => streamed.add(`${selected.id}:${selected.ai_suggestion}`)} maxSeconds={5} />
                   </CardContent>
                 </Card>
               </Reveal>

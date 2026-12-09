@@ -11,3 +11,4 @@ from .dashboard_charts import DashboardChart
 from .dashboard_chart_settings import DashboardChartSettings
 from .dashboard_collaborations import DashboardCollaboration
 from .collaboration_notifications import CollaborationNotification
+from .dashboard_share_links import DashboardShareLink

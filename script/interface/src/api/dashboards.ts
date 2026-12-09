@@ -133,13 +133,20 @@ export async function generateDashboard({ title, prompt, dataSourceId, onStatus 
 }
 
 /** Builds the charts again from the current data of the source and replaces the old ones. */
-export async function refreshDashboard(dashboard: Dashboard, prompt?: string): Promise<DashboardDetail> {
+export async function refreshDashboard(
+  dashboard: Dashboard,
+  prompt?: string,
+  onStatus?: (message: string) => void,
+): Promise<DashboardDetail> {
   if (dashboard.data_source_id === null) throw new Error("Este dashboard não está ligado a uma fonte de dados.");
 
   const newPrompt = prompt ?? dashboard.prompt;
+  onStatus?.("Analisando os dados e planejando os gráficos...");
   const result = await analyze(newPrompt, dashboard.data_source_id);
+  onStatus?.("Escrevendo a análise...");
   const aiSuggestion = await summarize(result);
 
+  onStatus?.("Salvando os gráficos...");
   const current = await getDashboard(dashboard.id);
   await Promise.all(current.charts.map((chart) => del("/dashboard-charts/", { query: { chart_id: chart.id } })));
   const charts = await saveCharts(dashboard.id, result.charts);

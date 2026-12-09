@@ -48,7 +48,7 @@ function RecentList({ title, description, empty, items }: RecentListProps) {
           <p className="text-muted-foreground py-4 text-center text-sm">{empty}</p>
         ) : (
           items.map((item) => (
-            <button key={item.key} type="button" onClick={item.onClick} className="group hover:bg-accent/60 flex items-center gap-3 rounded-xl border p-3 text-left transition-all hover:translate-x-1">
+            <button key={item.key} type="button" onClick={item.onClick} className="group hover:bg-accent/60 hover:border-primary/30 flex items-center gap-3 rounded-xl border p-3 text-left transition-all duration-300 hover:translate-x-1 hover:shadow-md">
               <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-lg">
                 <item.icon className="size-4" />
               </span>
@@ -91,10 +91,10 @@ export default function Home() {
   const userName = user?.name || "Usuário";
 
   const kpis: Kpi[] = [
-    { label: "Dashboards", value: dashboards.length, icon: BarChart3, path: "/dashboards", tone: "from-violet-500/25" },
-    { label: "Fontes de dados", value: sources.length, icon: Database, path: "/data-sources", tone: "from-cyan-500/25" },
-    { label: "Conversas IA", value: chats.length, icon: MessageSquare, path: "/chat", tone: "from-emerald-500/25" },
-    { label: "Atualizações pendentes", value: outdated, icon: AlertTriangle, path: "/dashboards", tone: "from-amber-500/25" },
+    { label: "Dashboards", value: dashboards.length, icon: BarChart3, path: "/dashboards", tone: "from-chart-1/25" },
+    { label: "Fontes de dados", value: sources.length, icon: Database, path: "/data-sources", tone: "from-chart-2/25" },
+    { label: "Conversas IA", value: chats.length, icon: MessageSquare, path: "/chat", tone: "from-chart-3/25" },
+    { label: "Atualizações pendentes", value: outdated, icon: AlertTriangle, path: "/dashboards", tone: "from-chart-4/25" },
   ];
 
   const quick = [
@@ -108,7 +108,7 @@ export default function Home() {
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <Reveal>
         <Card className="glass relative overflow-hidden">
-          <div className="from-primary/20 pointer-events-none absolute inset-0 bg-gradient-to-br via-transparent to-cyan-400/10" />
+          <div className="from-primary/20 pointer-events-none absolute inset-0 bg-gradient-to-br via-transparent to-chart-2/10" />
           <CardContent className="relative grid items-center gap-8 py-8 md:grid-cols-[1fr_auto]">
             <div className="flex flex-col gap-5">
               <Badge variant="secondary" className="w-fit gap-1.5">
@@ -149,7 +149,7 @@ export default function Home() {
         {kpis.map((kpi, index) => (
           <Reveal key={kpi.label} delay={stagger(index) + 0.1}>
             <Tilt max={10}>
-              <button type="button" onClick={() => navigate(kpi.path)} className={`glass relative w-full overflow-hidden rounded-2xl bg-gradient-to-br ${kpi.tone} to-transparent p-4 text-left sm:p-5`}>
+              <button type="button" onClick={() => navigate(kpi.path)} className={`glass glass-hover relative w-full overflow-hidden rounded-2xl bg-gradient-to-br ${kpi.tone} to-transparent p-4 text-left sm:p-5`}>
                 <kpi.icon className="text-primary mb-3 size-6 sm:size-7" style={{ transform: "translateZ(30px)" }} />
                 <small className="text-muted-foreground block text-xs sm:text-sm">{kpi.label}</small>
                 {loading ? <Skeleton className="mt-1 h-8 w-12" /> : <strong className="text-3xl font-bold sm:text-4xl"><CountUp value={kpi.value} /></strong>}

@@ -62,8 +62,10 @@ class AgentManager:
 
     # ----- conversation -----
 
-    async def chat(self, question: str, history: list[dict[str, Any]] | None = None) -> str:
-        return await self.chat_agent.run(question, history=history)
+    async def chat(
+        self, question: str, history: list[dict[str, Any]] | None = None, images: list[str] | None = None
+    ) -> str:
+        return await self.chat_agent.run(question, history=history, images=images)
 
     async def intent(self, question: str, history: list[dict[str, Any]] | None = None) -> str:
         return await self.intent_agent.run(question, history=history)

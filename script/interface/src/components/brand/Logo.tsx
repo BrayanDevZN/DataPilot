@@ -16,8 +16,8 @@ export function LogoMark({ className }: { className?: string }) {
     <svg viewBox="0 0 64 64" className={cn("size-9 drop-shadow-[0_6px_14px_var(--glow)]", className)} aria-hidden>
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#8b5cf6" />
-          <stop offset="1" stopColor="#22d3ee" />
+          <stop offset="0" style={{ stopColor: "var(--brand-from)" }} />
+          <stop offset="1" style={{ stopColor: "var(--brand-to)" }} />
         </linearGradient>
       </defs>
       <path d="M32 3 56 17v30L32 61 8 47V17z" fill={`url(#${id})`} />

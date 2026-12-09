@@ -1,8 +1,8 @@
 import type { ChartSettings } from "../types";
 
 export const DEFAULT_PIE_COLORS = [
-  "#4f46e5", "#06b6d4", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6",
-  "#ec4899", "#84cc16", "#f97316", "#14b8a6", "#64748b", "#0ea5e9",
+  "#6d5ce8", "#38bdd8", "#34c3a0", "#f2b84b", "#e8628f", "#9a7bf0",
+  "#4f8df0", "#7ccf7a", "#f08a5d", "#2aa5a5", "#8c93b8", "#c065d8",
 ];
 
 /** The look of a chart, as the page uses it. */
@@ -19,11 +19,11 @@ export interface Look {
 }
 
 export const DEFAULT_LOOK: Look = {
-  chartColor: "#4f46e5",
-  chartBackground: "#f8fafc",
-  xAxisTextColor: "#0f172a",
-  yAxisTextColor: "#0f172a",
-  gridColor: "#cbd5e1",
+  chartColor: "#6d5ce8",
+  chartBackground: "#f7f6ff",
+  xAxisTextColor: "#1e1b3a",
+  yAxisTextColor: "#1e1b3a",
+  gridColor: "#dcdaf0",
   gridStyle: "3 3",
   barStyle: "rounded",
   pieColors: DEFAULT_PIE_COLORS,

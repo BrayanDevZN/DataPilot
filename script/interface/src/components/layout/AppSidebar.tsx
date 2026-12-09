@@ -4,6 +4,7 @@ import { BarChart3, Bell, CircleHelp, Database, Home, LayoutDashboard, LogOut, M
 
 import Button from "@/components/Button";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import AiProgress from "@/components/AiProgress";
 import Loading from "@/components/Loading";
 import Logo from "@/components/brand/Logo";
 import ProfileAvatar from "@/components/ProfileAvatar";
@@ -577,7 +578,7 @@ export default function AppSidebar() {
               </Field>
             </FieldGroup>
 
-            {status && <Loading compact label={status} description="Assim que terminar, o dashboard abre automaticamente." />}
+            {status && <AiProgress current={status} description="Assim que terminar, o dashboard abre automaticamente." />}
             {modalError && <p className="text-destructive text-sm">{modalError}</p>}
 
             <DialogFooter>

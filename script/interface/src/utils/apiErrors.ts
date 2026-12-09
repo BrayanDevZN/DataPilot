@@ -8,6 +8,9 @@ const EXACT: Record<string, string> = {
   "Username already registered": "Este nome de usuário já está em uso. Escolha outro.",
   "User not found": "Não encontramos nenhum usuário com esses dados.",
   "Use the email code to create a password": "Sua conta usa o Google. Crie a senha pelo código enviado ao seu e-mail.",
+  "Share link not found or expired": "Este link não existe mais ou já expirou. Peça um novo link a quem compartilhou.",
+  "Too many share links; revoke one before making another": "Já existem muitos links neste dashboard. Revogue algum antes de criar outro.",
+  "You own this dashboard": "Este dashboard é seu, não precisa de link.",
   "No editable fields provided": "Nenhuma alteração foi informada.",
   "Read-only access": "Você só pode visualizar este dashboard, sem editar.",
   "You cannot invite yourself": "Você não pode convidar a si mesmo.",
@@ -97,6 +100,7 @@ const BY_STATUS: Record<number, string> = {
 /** Messages of the form check of the API (pydantic), in the words a person would use. */
 function validation(message: string): string | null {
   let match: RegExpMatchArray | null;
+  if (/attachment|image is too large|at most \d{6,} characters|match(es)? .*base64/i.test(message)) return "O anexo é grande demais ou não é aceito. Envie imagens menores e áudios de até 2 minutos.";
   if ((match = message.match(/at least (\d+) characters?/i))) return `Use pelo menos ${match[1]} caracteres.`;
   if ((match = message.match(/at most (\d+) characters?/i))) return `Use no máximo ${match[1]} caracteres.`;
   if (/valid email/i.test(message)) return "Digite um e-mail válido.";
