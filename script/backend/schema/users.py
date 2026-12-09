@@ -134,6 +134,9 @@ class UserResponse(StrictSchema):
     role: str
     status: bool
     auth2: bool
+    banned: bool = False
+    banned_reason: str | None = None
+    banned_at: datetime | None = None
     password_set: bool = True  # False for an account made with Google that never chose a password
     age: int
     gender: str

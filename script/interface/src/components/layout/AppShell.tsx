@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { BarChart3, Bell, Database, FileQuestion, Home, MessageSquareText, Plus, Search, Settings, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, ShieldCheck, Database, FileQuestion, Home, MessageSquareText, Plus, Search, Settings, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
 
 import Aurora from "@/components/brand/Aurora";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -16,6 +16,7 @@ import { getConversations } from "../../api/conversations";
 import { getDashboards } from "../../api/dashboards";
 import { getDataSources } from "../../api/dataSources";
 import type { Conversation, Dashboard, DataSource } from "../../types";
+import { useAuth } from "../../auth/AuthContext";
 import { emit, listenUnreadNotifications } from "../../utils/appEvents";
 import { rank, type Searchable } from "../../utils/search";
 import AppSidebar from "./AppSidebar";
@@ -37,6 +38,7 @@ const PAGES: Result[] = [
 ];
 
 const TITLES: [string, string][] = [
+  ["/admin", "Administração"],
   ["/dashboards", "Dashboards"],
   ["/data-sources", "Fontes de Dados"],
   ["/collaborations", "Colaborações"],
@@ -48,6 +50,7 @@ const TITLES: [string, string][] = [
 export default function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const title = TITLES.find(([prefix]) => location.pathname.startsWith(prefix))?.[1] ?? "Início";
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -85,11 +88,12 @@ export default function AppShell() {
   const everything = useMemo<Result[]>(
     () => [
       ...PAGES,
+      ...((user?.role === "admin" || user?.role === "owner") ? [{ key: "p-admin", kind: "Página" as const, icon: ShieldCheck, title: "Administração", keywords: "admin painel usuarios banir cargos", path: "/admin" }] : []),
       ...dashboards.map((dashboard): Result => ({ key: `d${dashboard.id}`, kind: "Dashboard", icon: BarChart3, title: dashboard.title, keywords: `dashboard grafico ${dashboard.prompt ?? ""}`, path: `/dashboards?dashboard_id=${dashboard.id}` })),
       ...conversations.map((chat): Result => ({ key: `c${chat.id}`, kind: "Chat", icon: MessageSquareText, title: chat.title || `Conversa #${chat.id}`, keywords: "chat conversa ia", path: `/chat/${chat.id}`, state: { title: chat.title } })),
       ...sources.map((source): Result => ({ key: `s${source.id}`, kind: "Fonte de dados", icon: Database, title: source.name, keywords: `fonte dados ${source.file_name}`, path: "/data-sources" })),
     ],
-    [dashboards, conversations, sources],
+    [dashboards, conversations, sources, user?.role],
   );
 
   const typed = query.trim().length > 0;
@@ -120,8 +124,9 @@ export default function AppShell() {
 
         <SidebarInset className="min-w-0 bg-transparent">
           <header className="glass sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-x-0 border-t-0 px-3 sm:px-4">
-            <SidebarTrigger />
-            <Separator orientation="vertical" className="mx-1 h-5" />
+            {/* on phones the menu is a drawer, so its opener stays here; on desktop it is inside the menu */}
+            <SidebarTrigger className="md:hidden" />
+            <Separator orientation="vertical" className="mx-1 h-5 md:hidden" />
             <h1 className="truncate text-base font-semibold">{title}</h1>
 
             <div className="ml-auto flex items-center gap-1.5">

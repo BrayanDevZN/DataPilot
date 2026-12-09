@@ -30,7 +30,7 @@ class LoginRequest(StrictSchema):
 
 class GoogleLoginRequest(StrictSchema):
     credential: str = Field(min_length=20, max_length=4096)  # the ID token Google gives the browser
-    intent: Literal["login", "register"] = "login"  # "register" refuses an email that already has an account
+    intent: Literal["login", "register", "owner"] = "login"  # "register"/"owner" refuse an email that already has an account; "owner" makes the owner
 
 
 class LoginResponse(StrictSchema):

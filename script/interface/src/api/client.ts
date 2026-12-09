@@ -88,6 +88,8 @@ export async function request<T>(method: string, path: string, options: RequestO
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const message = messageOf(data, response.status);
+    const rawDetail = data && typeof data === "object" ? (data as { detail?: unknown }).detail : null;
+    if (response.status === 403 && auth && typeof rawDetail === "string" && rawDetail.startsWith("Account banned")) handleExpiredSession(message);
     if (response.status === 401 && auth && !options.silent) handleExpiredSession();
     throw new ApiError(message, response.status);
   }

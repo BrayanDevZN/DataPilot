@@ -10,15 +10,8 @@ from script.backend.schema.module import DeleteAccountRequest, DeleteResponse, L
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-@router.post("/", status_code=status.HTTP_201_CREATED, response_model=LoginResponse)
-async def create_user(
-    data: UserCreate,
-    response: Response,
-    aside: AsideDep,
-    hash: HashDep,
-    sessions: SessionsDep,
-    codes: CodesDep,
-):
+async def register_user(data: UserCreate, role: str, aside: AsideDep, hash: HashDep, codes: CodesDep) -> dict:
+    """Checks the email, the username and the emailed code, and makes the account with the given role."""
     payload = data.model_dump()
     code = payload.pop("code")
     email = str(payload["email"]).strip().lower()
@@ -36,10 +29,22 @@ async def create_user(
         email=email,
         username=username,
         password=await asyncio.to_thread(hash.hash_password, payload["password"]),
-        role="user",
+        role=role,
         status=True,
     )
-    user = await aside.create_user(payload)
+    return await aside.create_user(payload)
+
+
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=LoginResponse)
+async def create_user(
+    data: UserCreate,
+    response: Response,
+    aside: AsideDep,
+    hash: HashDep,
+    sessions: SessionsDep,
+    codes: CodesDep,
+):
+    user = await register_user(data, "user", aside, hash, codes)
     return await sessions.create(response, user)
 
 

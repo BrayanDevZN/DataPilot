@@ -29,6 +29,9 @@ class User(Base):
     status: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     # False for an account made with Google, which has a random password nobody knows.
     password_set: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    banned: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    banned_reason: Mapped[str | None] = mapped_column(Text)
+    banned_at: Mapped[datetime | None] = mapped_column(DateTime)
     auth2: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     age: Mapped[int] = mapped_column(Integer)
     gender: Mapped[str] = mapped_column(Text)

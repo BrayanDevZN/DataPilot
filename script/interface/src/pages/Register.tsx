@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+
+import { ShieldAlert } from "lucide-react";
 
 import AuthLayout from "@/components/AuthLayout";
 import Button from "@/components/Button";
@@ -7,11 +9,13 @@ import FormMessage from "@/components/FormMessage";
 import GoogleButton from "@/components/GoogleButton";
 import Input from "@/components/Input";
 import PasswordField from "@/components/PasswordField";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+import { isAdminSignupOpen } from "../api/admin";
 import { sendCreateCode } from "../api/auth";
-import { saveRegisterData } from "../utils/registerFlow";
+import { saveRegisterData, setAdminSignup } from "../utils/registerFlow";
 import { errorMessage } from "../utils/errors";
 
 interface RegisterForm {
@@ -42,12 +46,21 @@ function validateForm(form: RegisterForm): string | null {
   return null;
 }
 
-export default function Register() {
+export default function Register({ admin = false }: { admin?: boolean }) {
   const navigate = useNavigate();
 
   const [form, setForm] = useState<RegisterForm>({ name: "", username: "", email: "", age: "", gender: "", password: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // on /register/admin: null while checking, false when an administrator already exists
+  const [adminOpen, setAdminOpen] = useState<boolean | null>(admin ? null : true);
+
+  useEffect(() => {
+    if (!admin) return;
+    isAdminSignupOpen()
+      .then(setAdminOpen)
+      .catch(() => setAdminOpen(true)); // the server decides again when the account is made
+  }, [admin]);
 
   function updateField(field: keyof RegisterForm, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -66,6 +79,7 @@ export default function Register() {
       // 409 here means the email already has an account.
       await sendCreateCode(email);
 
+      setAdminSignup(admin);
       saveRegisterData({
         name: form.name.trim(),
         username: form.username.trim().toLowerCase(),
@@ -83,7 +97,14 @@ export default function Register() {
   }
 
   return (
-    <AuthLayout title="Criar conta" subtitle="Preencha seus dados para começar." footer={<Link to="/" className="text-muted-foreground hover:text-primary text-sm underline-offset-4 hover:underline">Já tenho conta</Link>}>
+    <AuthLayout title={admin ? "Criar dono" : "Criar conta"} subtitle={admin ? "Esta conta será a dona da plataforma, acima dos administradores." : "Preencha seus dados para começar."} footer={<Link to="/" className="text-muted-foreground hover:text-primary text-sm underline-offset-4 hover:underline">Já tenho conta</Link>}>
+      {adminOpen === false ? (
+        <Alert variant="destructive">
+          <ShieldAlert />
+          <AlertTitle>Já existe um dono</AlertTitle>
+          <AlertDescription>Esta página só cria o primeiro dono da plataforma. Peça ao dono para mudar o seu cargo no painel.</AlertDescription>
+        </Alert>
+      ) : (
       <form onSubmit={handleNext}>
         <FieldGroup>
           <Input label="Nome" value={form.name} onChange={(e) => updateField("name", e.target.value)} placeholder="Digite seu nome" />
@@ -119,8 +140,9 @@ export default function Register() {
           </Button>
         </FieldGroup>
       </form>
+      )}
 
-      <GoogleButton onError={setError} intent="register" />
+      {adminOpen !== false && <GoogleButton onError={setError} intent={admin ? "owner" : "register"} />}
     </AuthLayout>
   );
 }

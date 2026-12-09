@@ -10,6 +10,8 @@ export interface User {
   email: string;
   role: string;
   status: boolean;
+  banned?: boolean;
+  banned_reason?: string | null;
   auth2: boolean;
   /** false for an account made with Google that never chose a password (it uses e-mail codes instead). */
   password_set: boolean;
@@ -180,4 +182,59 @@ export interface ShareLinkPreview {
   permission: Permission;
   owner: PublicUser | null;
   is_owner: boolean;
+}
+
+export type Role = "user" | "admin" | "owner";
+
+export const ROLE_LABEL: Record<string, string> = { user: "Usuário", admin: "Administrador", owner: "Dono" };
+
+/** A user as the admin panel lists it (no password, no profile image). */
+export interface AdminUserRow {
+  user_id: number;
+  public_id: string;
+  name: string;
+  username: string;
+  email: string;
+  role: Role;
+  /** what the person logged in may do with this user (decided by the server) */
+  manageable?: boolean;
+  can_change_role?: boolean;
+  status: boolean;
+  banned: boolean;
+  banned_reason: string | null;
+  banned_at: string | null;
+  auth2: boolean;
+  password_set: boolean;
+  age: number;
+  gender: string;
+  created_at: string;
+  counts?: { dashboards: number; data_sources: number; conversations: number; messages: number };
+}
+
+export interface AdminDashboardRow {
+  id: number;
+  title: string;
+  prompt: string;
+  file_name: string | null;
+  is_outdated: boolean;
+  created_at: string;
+  updated_at: string;
+  user_id: number;
+  owner_username: string | null;
+  owner_name: string | null;
+  manageable?: boolean;
+  charts: number;
+}
+
+export interface AdminStats {
+  users: number;
+  owners: number;
+  admins: number;
+  banned: number;
+  dashboards: number;
+  charts: number;
+  data_sources: number;
+  conversations: number;
+  messages: number;
+  collaborations: number;
 }

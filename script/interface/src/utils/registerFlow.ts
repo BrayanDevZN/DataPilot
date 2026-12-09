@@ -11,6 +11,11 @@ export interface RegisterData {
 
 const REGISTER_KEY = "register_data";
 const RESET_KEY = "reset_email";
+const ADMIN_KEY = "register_admin";
+
+/** The sign up that is in progress makes the first administrator (the /register/admin page). */
+export const setAdminSignup = (admin: boolean) => (admin ? sessionStorage.setItem(ADMIN_KEY, "1") : sessionStorage.removeItem(ADMIN_KEY));
+export const isAdminSignup = () => sessionStorage.getItem(ADMIN_KEY) === "1";
 
 export function saveRegisterData(data: RegisterData): void {
   sessionStorage.setItem(REGISTER_KEY, JSON.stringify(data));

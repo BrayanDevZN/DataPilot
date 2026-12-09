@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { BarChart3, Bell, CircleHelp, Database, Home, LayoutDashboard, LogOut, MessageSquareText, MoreHorizontal, Plus, Settings, Sparkles, Trash2, UsersRound } from "lucide-react";
+import { BarChart3, Bell, CircleHelp, Database, Home, LayoutDashboard, LogOut, MessageSquareText, MoreHorizontal, Plus, Settings, ShieldCheck, Sparkles, Trash2, UsersRound } from "lucide-react";
 
 import Button from "@/components/Button";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -29,6 +29,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  SidebarTrigger,
   SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar";
@@ -47,10 +48,11 @@ import { errorMessage } from "../../utils/errors";
 
 const POLL_MS = 10_000;
 
-type Area = "inicio" | "dashboards" | "ia" | "data-sources" | "collaborations" | "help" | "settings";
+type Area = "admin" | "inicio" | "dashboards" | "ia" | "data-sources" | "collaborations" | "help" | "settings";
 
 function areaOf(pathname: string): Area {
   const prefixes: [string, Area][] = [
+    ["/admin", "admin"],
     ["/dashboards", "dashboards"],
     ["/chat", "ia"],
     ["/data-sources", "data-sources"],
@@ -297,6 +299,7 @@ export default function AppSidebar() {
     { area: "inicio", label: "Início", icon: Home, path: "/home" },
     { area: "data-sources", label: "Fontes de Dados", icon: Database, path: "/data-sources" },
     { area: "collaborations", label: "Colaborações", icon: UsersRound, path: "/collaborations" },
+    ...((user?.role === "admin" || user?.role === "owner") ? [{ area: "admin" as Area, label: "Administração", icon: ShieldCheck, path: "/admin" }] : []),
   ];
 
   const unread = notifications.filter((item) => !item.is_read).length;
@@ -304,10 +307,12 @@ export default function AppSidebar() {
   return (
     <>
       <Sidebar collapsible="icon">
-        <SidebarHeader>
-          <button type="button" onClick={() => go("/home")} className="flex items-center gap-2 px-1 py-1.5 outline-none" aria-label="Ir para o início">
+        <SidebarHeader className="flex-row items-center justify-between gap-1 group-data-[collapsible=icon]:justify-center">
+          <button type="button" onClick={() => go("/home")} className="flex items-center gap-2 px-1 py-1.5 outline-none group-data-[collapsible=icon]:hidden" aria-label="Ir para o início">
             <Logo />
           </button>
+          {/* the button that closes (and reopens) the menu lives inside the menu itself */}
+          <SidebarTrigger className="shrink-0" />
         </SidebarHeader>
 
         <SidebarContent>

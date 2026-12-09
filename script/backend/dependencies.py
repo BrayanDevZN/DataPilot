@@ -113,7 +113,37 @@ async def get_current_user(request: Request, jwt: JwtDep, aside: AsideDep) -> di
         logger.warning("A valid token points to a user that no longer exists")
         raise _unauthorized("Authenticated user does not exist")
 
+    if user.get("banned"):
+        # a ban takes effect on the next request, even for someone who is logged in
+        raise banned_error(user)
+
     return {key: value for key, value in user.items() if key != "password"}
 
 
 CurrentUser = Annotated[dict[str, Any], Depends(get_current_user)]
+
+
+def banned_error(user: dict[str, Any]) -> HTTPException:
+    reason = (user.get("banned_reason") or "").strip()
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN, detail=f"Account banned: {reason}" if reason else "Account banned"
+    )
+
+
+# who may manage whom: a role can only manage the roles below it
+ROLE_RANK = {"user": 0, "admin": 1, "owner": 2}
+
+
+def role_rank(role: str | None) -> int:
+    return ROLE_RANK.get(role or "user", 0)
+
+
+async def get_admin(current_user: CurrentUser) -> dict[str, Any]:
+    """The authenticated user, only when the role (read from the database now, not from the token) is admin or owner."""
+    if role_rank(current_user.get("role")) < ROLE_RANK["admin"]:
+        logger.warning("A user without the admin role tried an admin route")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator access required")
+    return current_user
+
+
+AdminUser = Annotated[dict[str, Any], Depends(get_admin)]

@@ -9,6 +9,7 @@ import PrivateRoute from "./components/PrivateRoute";
 import AppShell from "./components/layout/AppShell";
 
 import Chat from "./pages/Chat";
+import Admin from "./pages/Admin";
 import Collaborations from "./pages/Collaborations";
 import DataSources from "./pages/DataSources";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -32,6 +33,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/register/admin" element={<Register admin />} />
           <Route path="/register-code" element={<RegisterCode />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/forgot-password-code" element={<ForgotPasswordCode />} />
@@ -63,6 +65,7 @@ export default function App() {
             />
             <Route path="/data-sources" element={<DataSources />} />
             <Route path="/collaborations" element={<Collaborations />} />
+            <Route path="/admin" element={<Admin />} />
             <Route path="/join/:token" element={<JoinDashboard />} />
             <Route path="/chat" element={<Chat />} />
             <Route path="/chat/:conversationId" element={<Chat />} />

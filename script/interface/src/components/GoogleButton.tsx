@@ -46,7 +46,7 @@ function loadGoogleScript(): Promise<void> {
 interface GoogleButtonProps {
   onError: (message: string) => void;
   /** "register" warns when the e-mail already has an account instead of logging in. */
-  intent?: "login" | "register";
+  intent?: "login" | "register" | "owner";
 }
 
 /** "Continue with Google": signs in, and makes the account if the e-mail has none yet. */

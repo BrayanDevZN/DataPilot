@@ -11,6 +11,11 @@ const EXACT: Record<string, string> = {
   "Share link not found or expired": "Este link não existe mais ou já expirou. Peça um novo link a quem compartilhou.",
   "Too many share links; revoke one before making another": "Já existem muitos links neste dashboard. Revogue algum antes de criar outro.",
   "You own this dashboard": "Este dashboard é seu, não precisa de link.",
+  "An owner already exists": "Já existe um dono. Esta página só cria o primeiro.",
+  "An owner is already being created": "Outro cadastro de dono está em andamento. Tente de novo em instantes.",
+  "You cannot manage this user": "Você não tem permissão para gerenciar este usuário.",
+  "Only the owner can change roles": "Só o dono pode mudar cargos.",
+  "Administrator access required": "Só administradores podem acessar esta área.",
   "No editable fields provided": "Nenhuma alteração foi informada.",
   "Read-only access": "Você só pode visualizar este dashboard, sem editar.",
   "You cannot invite yourself": "Você não pode convidar a si mesmo.",
@@ -126,6 +131,8 @@ export function translateApiMessage(message: string, status: number): string {
   if (EXACT[text]) return EXACT[text];
 
   let match: RegExpMatchArray | null;
+  if ((match = text.match(/^Account banned(?:: (.+))?$/s))) return match[1] ? `Sua conta foi suspensa. Motivo: ${match[1]}` : "Sua conta foi suspensa. Fale com um administrador.";
+  if ((match = text.match(/^You cannot (.+) your own account$/))) return "Você não pode fazer isso com a sua própria conta.";
   if ((match = text.match(/^Email already registered\b/))) return EXACT["Email already registered"];
   if ((match = text.match(/^(Email|Username) already registered$/))) return `Este ${FIELDS[match[1]]} já está em uso.`;
   if ((match = text.match(/^(.+) not found$/))) return `${NAMES[match[1]] ?? "O item"} não foi encontrado.`;

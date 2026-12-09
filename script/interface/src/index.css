@@ -105,8 +105,12 @@
     --glow-3: oklch(0.75 0.15 350 / 20%);
     --brand-from: oklch(0.6 0.22 285);
     --brand-to: oklch(0.78 0.13 195);
-    --shadow-soft: 0 1px 2px oklch(0.3 0.08 280 / 6%), 0 8px 24px -8px oklch(0.4 0.15 282 / 14%);
-    --shadow-lift: 0 2px 4px oklch(0.3 0.08 280 / 8%), 0 18px 40px -12px oklch(0.45 0.2 282 / 28%);
+    --rest-xs: 0 1px 2px oklch(0.3 0.08 280 / 10%), 0 2px 6px -2px oklch(0.4 0.15 282 / 14%);
+    --rest-soft: 0 1px 3px oklch(0.3 0.08 280 / 10%), 0 6px 16px -6px oklch(0.4 0.15 282 / 18%);
+    --rest-lift: 0 2px 6px oklch(0.3 0.08 280 / 12%), 0 16px 36px -12px oklch(0.4 0.15 282 / 28%);
+    --shadow-xs: 0 0 0 1px oklch(0.4 0.1 282 / 10%), 0 0 18px 3px oklch(0.45 0.2 282 / 26%), 0 4px 10px oklch(0.3 0.08 280 / 14%);
+    --shadow-soft: 0 0 0 1px oklch(0.4 0.1 282 / 10%), 0 0 36px 8px oklch(0.5 0.22 282 / 32%), 0 10px 24px oklch(0.3 0.08 280 / 18%);
+    --shadow-lift: 0 0 0 1px oklch(0.4 0.1 282 / 12%), 0 0 64px 16px oklch(0.55 0.24 282 / 42%), 0 22px 48px oklch(0.3 0.08 280 / 26%);
 }
 
 .dark {
@@ -146,8 +150,12 @@
     --glow-3: oklch(0.72 0.17 350 / 20%);
     --brand-from: oklch(0.72 0.19 285);
     --brand-to: oklch(0.82 0.12 195);
-    --shadow-soft: 0 1px 2px oklch(0 0 0 / 30%), 0 8px 24px -8px oklch(0 0 0 / 40%);
-    --shadow-lift: 0 2px 4px oklch(0 0 0 / 30%), 0 18px 44px -12px oklch(0.6 0.22 285 / 35%);
+    --rest-xs: 0 1px 2px oklch(0 0 0 / 40%), 0 2px 6px -2px oklch(0 0 0 / 40%);
+    --rest-soft: 0 1px 3px oklch(0 0 0 / 40%), 0 6px 16px -6px oklch(0 0 0 / 50%);
+    --rest-lift: 0 2px 6px oklch(0 0 0 / 45%), 0 16px 36px -12px oklch(0 0 0 / 60%);
+    --shadow-xs: 0 0 0 1px oklch(1 0 0 / 8%), 0 0 20px 3px oklch(0.62 0.24 285 / 34%), 0 4px 10px oklch(0 0 0 / 50%);
+    --shadow-soft: 0 0 0 1px oklch(1 0 0 / 9%), 0 0 42px 10px oklch(0.62 0.24 285 / 40%), 0 10px 24px oklch(0 0 0 / 55%);
+    --shadow-lift: 0 0 0 1px oklch(1 0 0 / 11%), 0 0 72px 18px oklch(0.62 0.24 285 / 52%), 0 24px 52px oklch(0 0 0 / 65%);
 }
 
 @layer base {
@@ -245,11 +253,11 @@
     backdrop-filter: blur(16px) saturate(140%);
     -webkit-backdrop-filter: blur(16px) saturate(140%);
     border: 1px solid var(--border);
-    box-shadow: var(--shadow-soft);
+    box-shadow: var(--rest-soft);
     transition: box-shadow 0.3s ease, border-color 0.3s ease, transform 0.3s ease;
   }
   /* cards that can be clicked or explored rise a little under the pointer */
-  .glass-hover:hover { box-shadow: var(--shadow-lift); border-color: color-mix(in oklab, var(--primary) 35%, var(--border)); transform: translateY(-2px); }
+  .glass.glass-hover:hover { box-shadow: var(--shadow-lift); border-color: color-mix(in oklab, var(--primary) 35%, var(--border)); transform: translateY(-2px); }
 
   /* a thin gradient line around a surface */
   .gradient-border { position: relative; }
@@ -290,10 +298,52 @@
     background: linear-gradient(var(--brand-from), var(--brand-to)); animation: var(--animate-pop);
   }
 
+  /* depth: at rest every surface only has a small, close shadow; the big glow around it shows when the pointer is over it */
+  [data-slot="card"],
+  [data-slot="alert"] { box-shadow: var(--rest-soft); transition: box-shadow 0.3s ease, border-color 0.3s ease; }
+  [data-slot="card"]:hover,
+  [data-slot="alert"]:hover,
+  .glass:hover { box-shadow: var(--shadow-soft); }
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select-trigger"],
+  [data-slot="input-group"] { box-shadow: var(--rest-xs); transition: box-shadow 0.2s ease, border-color 0.2s ease; }
+  [data-slot="input"]:hover,
+  [data-slot="textarea"]:hover,
+  [data-slot="select-trigger"]:hover,
+  [data-slot="input-group"]:hover { box-shadow: var(--shadow-xs); }
+  [data-slot="input"]:focus-visible,
+  [data-slot="textarea"]:focus-visible,
+  [data-slot="select-trigger"]:focus-visible,
+  [data-slot="input-group"]:focus-within { box-shadow: var(--shadow-soft); }
+  [data-slot="button"][data-variant="outline"],
+  [data-slot="button"][data-variant="secondary"],
+  [data-slot="button"][data-variant="destructive"] { box-shadow: var(--rest-xs); }
+  [data-slot="button"][data-variant="outline"]:not(:disabled):hover,
+  [data-slot="button"][data-variant="secondary"]:not(:disabled):hover,
+  [data-slot="button"][data-variant="destructive"]:not(:disabled):hover { box-shadow: var(--shadow-xs); }
+  [data-slot="button"][data-variant="default"] { box-shadow: var(--rest-soft); }
+  [data-slot="tabs-list"] { box-shadow: inset 0 1px 2px oklch(0 0 0 / 6%); }
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="select-content"],
+  [data-slot="sheet-content"],
+  [data-slot="command"] { box-shadow: var(--rest-lift); }
+  /* the big fixed bars get only a thin, soft edge so they do not glow over the content */
+  [data-sidebar="sidebar"],
+  [data-slot="sidebar-inset"] { box-shadow: none; }
+  [data-slot="sidebar-inner"] { box-shadow: 0 0 14px 0 oklch(0.4 0.1 282 / 14%); }
+  header.glass,
+  header.glass:hover { box-shadow: 0 4px 14px -6px oklch(0.4 0.1 282 / 20%); }
+  [data-slot="table-container"] { border-radius: var(--radius-lg); }
+
   /* small tactile feedback on every shadcn button */
   [data-slot="button"] { transition: transform 0.15s ease, box-shadow 0.25s ease, background-color 0.2s ease, color 0.2s ease; }
   [data-slot="button"]:not(:disabled):active { transform: scale(0.97); }
-  [data-slot="button"][data-variant="default"]:not(:disabled):hover { box-shadow: 0 8px 22px -8px var(--glow); }
+  [data-slot="button"][data-variant="default"]:not(:disabled):hover { box-shadow: 0 0 44px 12px var(--glow), var(--shadow-soft); }
 
   .text-gradient {
     background: linear-gradient(110deg, var(--brand-from), var(--brand-to), var(--brand-from));
