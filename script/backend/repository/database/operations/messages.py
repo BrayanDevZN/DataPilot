@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from script.backend.exceptions import DatabaseOperationError
@@ -56,6 +56,17 @@ class MessageOperations:
         except Exception as error:
             logger.error(f"Failed to list messages by conversation ({type(error).__name__})")
             raise DatabaseOperationError("list messages by conversation") from error
+
+    async def update_message(self, message_id: int, data: dict[str, Any]) -> Message | None:
+        logger.info("Updating message")
+        try:
+            async with self._session_maker() as session:
+                async with session.begin():
+                    statement = update(Message).where(Message.id == message_id).values(**data).returning(Message)
+                    return (await session.execute(statement)).scalar_one_or_none()
+        except Exception as error:
+            logger.error(f"Failed to update message ({type(error).__name__})")
+            raise DatabaseOperationError("update message") from error
 
     async def delete_message(self, message_id: int) -> bool:
         logger.info("Deleting message")

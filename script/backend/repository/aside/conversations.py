@@ -26,3 +26,7 @@ class ConversationAside(AsideBase):
     async def delete_conversation(self, conversation_id: int) -> bool:
         logger.info("Deleting conversation (aside)")
         return await self._delete(SPEC, conversation_id, self.database.get_conversation, self.database.delete_conversation)
+
+    async def list_conversations_by_user(self, user_id: int, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+        logger.info("Listing conversations by user (aside)")
+        return await self._list(SPEC, self.database.list_conversations_by_user, user_id, limit, offset)

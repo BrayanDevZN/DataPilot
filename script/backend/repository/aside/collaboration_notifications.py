@@ -26,3 +26,16 @@ class CollaborationNotificationAside(AsideBase):
     async def delete_collaboration_notification(self, collaboration_notification_id: int) -> bool:
         logger.info("Deleting collaboration notification (aside)")
         return await self._delete(SPEC, collaboration_notification_id, self.database.get_collaboration_notification, self.database.delete_collaboration_notification)
+
+    async def list_collaboration_notifications_by_user(
+        self, user_id: int, limit: int = 100, offset: int = 0
+    ) -> list[dict[str, Any]]:
+        logger.info("Listing collaboration notifications by user (aside)")
+        return await self._list(SPEC, self.database.list_collaboration_notifications_by_user, user_id, limit, offset)
+
+    async def mark_all_collaboration_notifications_read(self, user_id: int) -> int:
+        logger.info("Marking all collaboration notifications as read (aside)")
+        unread = await self.list_collaboration_notifications_by_user(user_id, limit=1000)
+        count = await self.database.mark_all_collaboration_notifications_read(user_id)
+        await self._cache_delete(SPEC, *unread)
+        return count

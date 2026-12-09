@@ -31,3 +31,7 @@ class DashboardAside(AsideBase):
     async def delete_dashboard(self, dashboard_id: int) -> bool:
         logger.info("Deleting dashboard (aside)")
         return await self._delete(SPEC, dashboard_id, self.database.get_dashboard, self.database.delete_dashboard)
+
+    async def list_dashboards_by_user(self, user_id: int, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+        logger.info("Listing dashboards by user (aside)")
+        return await self._list(SPEC, self.database.list_dashboards_by_user, user_id, limit, offset)

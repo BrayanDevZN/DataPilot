@@ -21,7 +21,7 @@ class CacheManager:
     def __init__(
         self,
         redis_host: str | None = None,
-        redis_port: int | None = None,
+        redis_port: str | None = None,
         redis_password: str | None = None,
     ) -> None:
         self._redis_host = redis_host
@@ -39,7 +39,7 @@ class CacheManager:
 
         client = Redis(
             host=self._redis_host,
-            port=self._redis_port,
+            port=int(self._redis_port),
             password=self._redis_password or None,
             decode_responses=True,
             socket_connect_timeout=5,

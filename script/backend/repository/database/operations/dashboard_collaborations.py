@@ -76,6 +76,25 @@ class DashboardCollaborationOperations:
             logger.error(f"Failed to list dashboard collaborations by collaborator ({type(error).__name__})")
             raise DatabaseOperationError("list dashboard collaborations by collaborator") from error
 
+    async def list_dashboard_collaborations_by_owner(
+        self, owner_user_id: int, limit: int = 100, offset: int = 0
+    ) -> list[DashboardCollaboration]:
+        logger.info("Listing dashboard collaborations by owner")
+        try:
+            async with self._session_maker() as session:
+                async with session.begin():
+                    statement = (
+                        select(DashboardCollaboration)
+                        .where(DashboardCollaboration.owner_user_id == owner_user_id)
+                        .order_by(DashboardCollaboration.id)
+                        .limit(limit)
+                        .offset(offset)
+                    )
+                    return list((await session.execute(statement)).scalars().all())
+        except Exception as error:
+            logger.error(f"Failed to list dashboard collaborations by owner ({type(error).__name__})")
+            raise DatabaseOperationError("list dashboard collaborations by owner") from error
+
     async def update_dashboard_collaboration(self, dashboard_collaboration_id: int, data: dict[str, Any]) -> DashboardCollaboration | None:
         logger.info("Updating dashboard collaboration")
         try:

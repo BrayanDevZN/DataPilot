@@ -135,6 +135,12 @@ class AsideBase:
         await self._cache_set(spec, record)
         return record
 
+    async def _list(
+        self, spec: TableSpec, read: Callable[..., Awaitable[list[Base]]], *args: Any, **kwargs: Any
+    ) -> list[dict[str, Any]]:
+        """Lists straight from the database: a list has no single key to cache."""
+        return [self._to_record(spec, item) for item in await read(*args, **kwargs)]
+
     async def _update(
         self,
         spec: TableSpec,

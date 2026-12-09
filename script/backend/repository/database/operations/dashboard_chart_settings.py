@@ -49,6 +49,25 @@ class DashboardChartSettingsOperations:
             logger.error(f"Failed to get dashboard chart settings by chart ({type(error).__name__})")
             raise DatabaseOperationError("get dashboard chart settings by chart") from error
 
+    async def list_dashboard_chart_settings_by_dashboard(
+        self, dashboard_id: int, limit: int = 100, offset: int = 0
+    ) -> list[DashboardChartSettings]:
+        logger.info("Listing dashboard chart settings by dashboard")
+        try:
+            async with self._session_maker() as session:
+                async with session.begin():
+                    statement = (
+                        select(DashboardChartSettings)
+                        .where(DashboardChartSettings.dashboard_id == dashboard_id)
+                        .order_by(DashboardChartSettings.id)
+                        .limit(limit)
+                        .offset(offset)
+                    )
+                    return list((await session.execute(statement)).scalars().all())
+        except Exception as error:
+            logger.error(f"Failed to list dashboard chart settings by dashboard ({type(error).__name__})")
+            raise DatabaseOperationError("list dashboard chart settings by dashboard") from error
+
     async def get_default_dashboard_chart_settings(
         self, dashboard_id: int
     ) -> DashboardChartSettings | None:

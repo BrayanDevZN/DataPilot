@@ -26,3 +26,7 @@ class DataSourceAside(AsideBase):
     async def delete_data_source(self, data_source_id: int) -> bool:
         logger.info("Deleting data source (aside)")
         return await self._delete(SPEC, data_source_id, self.database.get_data_source, self.database.delete_data_source)
+
+    async def list_data_sources_by_user(self, user_id: int, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+        logger.info("Listing data sources by user (aside)")
+        return await self._list(SPEC, self.database.list_data_sources_by_user, user_id, limit, offset)
