@@ -47,3 +47,31 @@ class CacheConnectionError(Exception):
     def __init__(self, attempts: int) -> None:
         self.attempts = attempts
         super().__init__(f"Could not connect to the cache after {attempts} attempts")
+
+
+class HashError(Exception):
+    """Raised when a password cannot be hashed or checked; the original error is the cause."""
+
+    def __init__(self, action: str, reason: str) -> None:
+        self.action = action
+        self.reason = reason
+        super().__init__(f"Could not {action} the password: {reason}")
+
+
+class TokenError(Exception):
+    """Base error for tokens that cannot be created or read."""
+
+
+class TokenExpiredError(TokenError):
+    """Raised when a token is valid but its time is over."""
+
+    def __init__(self) -> None:
+        super().__init__("Token expired")
+
+
+class TokenInvalidError(TokenError):
+    """Raised when a token is malformed, tampered with, or signed with another key."""
+
+    def __init__(self, reason: str = "Invalid token") -> None:
+        self.reason = reason
+        super().__init__(reason)
