@@ -5,6 +5,7 @@ import { LogIn, ShieldCheck } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import Button from "@/components/Button";
 import FormMessage from "@/components/FormMessage";
+import GoogleButton from "@/components/GoogleButton";
 import Input from "@/components/Input";
 import PasswordField from "@/components/PasswordField";
 import { FieldGroup } from "@/components/ui/field";
@@ -98,6 +99,8 @@ export default function Login() {
           </Link>
         </FieldGroup>
       </form>
+
+      {!awaitingCode && <GoogleButton onError={setError} />}
 
       <Separator />
 

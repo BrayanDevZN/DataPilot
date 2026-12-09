@@ -9,6 +9,7 @@ import { Reveal } from "@/components/motion/Reveal";
 import PasswordField from "@/components/PasswordField";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -16,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { deleteMe, login, updateMe, type UserChanges } from "../api/auth";
+import { deleteMe, login, sendDeleteCode, updateMe, type UserChanges } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import { errorMessage } from "../utils/errors";
 import { validatePassword } from "../utils/password";
@@ -33,6 +34,8 @@ export default function Settings() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [deletePassword, setDeletePassword] = useState("");
+  const [deleteCode, setDeleteCode] = useState("");
+  const [deleteCodeSent, setDeleteCodeSent] = useState("");
 
   const [showPasswordWarning, setShowPasswordWarning] = useState(false);
   const [showDeleteWarning, setShowDeleteWarning] = useState(false);
@@ -45,6 +48,8 @@ export default function Settings() {
   const currentName = user?.name || "Não informado";
   const currentUsername = user?.username || "";
   const profileImage = user?.profile_image || "";
+  // An account made with Google has no password: e-mail codes take its place.
+  const usesEmailCode = user?.password_set === false;
 
   function fail(message: string) {
     setError(message);
@@ -142,18 +147,42 @@ export default function Settings() {
     setShowDeleteWarning(false);
     setShowDeletePasswordModal(false);
     setDeletePassword("");
+    setDeleteCode("");
+    setDeleteCodeSent("");
+  }
+
+  /** Google accounts confirm the deletion with a code sent to their e-mail. */
+  async function handleSendDeleteCode() {
+    setBusy("delete");
+    setError("");
+    try {
+      const sent = await sendDeleteCode();
+      setDeleteCodeSent(`Enviamos um código para ${sent.email}. Ele vale ${sent.expires_in} segundos.`);
+    } catch (err) {
+      setError(errorMessage(err, "Não foi possível enviar o código."));
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function confirmDeleteAccount(event: FormEvent) {
     event.preventDefault();
-    if (!deletePassword.trim()) return fail("Digite sua senha para confirmar.");
+    if (usesEmailCode) {
+      if (!/^\d{6}$/.test(deleteCode.trim())) return fail("Digite o código de 6 dígitos enviado para o seu e-mail.");
+    } else if (!deletePassword.trim()) {
+      return fail("Digite sua senha para confirmar.");
+    }
 
     setBusy("delete");
     setError("");
     setSuccess("");
     try {
-      if (!(await confirmPassword(deletePassword))) return fail("Senha incorreta.");
-      await deleteMe();
+      if (usesEmailCode) {
+        await deleteMe(deleteCode.trim());
+      } else {
+        if (!(await confirmPassword(deletePassword))) return fail("Senha incorreta.");
+        await deleteMe();
+      }
       await signOut();
       navigate("/");
     } catch (err) {
@@ -252,6 +281,23 @@ export default function Settings() {
           </TabsContent>
 
           <TabsContent value="security" className="grid gap-4 md:grid-cols-2">
+            {usesEmailCode ? (
+              <Card className="glass h-fit">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <LockKeyhole className="size-5" /> Senha
+                  </CardTitle>
+                  <CardDescription>
+                    Você entrou com o Google e não tem uma senha. Para criar uma, enviamos um código para o seu e-mail.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex justify-end">
+                  <Link to="/settings/recover-password" className={buttonVariants()}>
+                    <Mail data-icon="inline-start" /> Criar senha por e-mail
+                  </Link>
+                </CardContent>
+              </Card>
+            ) : (
             <Card className="glass">
               <form onSubmit={handlePasswordSubmit}>
                 <CardHeader>
@@ -283,6 +329,7 @@ export default function Settings() {
                 </CardContent>
               </form>
             </Card>
+            )}
 
             <Card className="glass h-fit">
               <CardHeader>
@@ -355,10 +402,27 @@ export default function Settings() {
         <DialogContent>
           <form onSubmit={confirmDeleteAccount} className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>Confirmar senha</DialogTitle>
-              <DialogDescription>Digite sua senha atual para confirmar a exclusão da conta.</DialogDescription>
+              <DialogTitle>{usesEmailCode ? "Confirmar por e-mail" : "Confirmar senha"}</DialogTitle>
+              <DialogDescription>
+                {usesEmailCode
+                  ? "Como você entrou com o Google, vamos enviar um código para o seu e-mail para confirmar a exclusão da conta."
+                  : "Digite sua senha atual para confirmar a exclusão da conta."}
+              </DialogDescription>
             </DialogHeader>
-            <PasswordField label="Senha" value={deletePassword} onChange={setDeletePassword} placeholder="Digite sua senha" />
+            {usesEmailCode ? (
+              <div className="flex flex-col gap-3">
+                <Button type="button" variant="outline" onClick={() => void handleSendDeleteCode()} disabled={busy === "delete"}>
+                  <Mail data-icon="inline-start" /> {deleteCodeSent ? "Enviar um novo código" : "Enviar código por e-mail"}
+                </Button>
+                {deleteCodeSent && <p className="text-muted-foreground text-sm">{deleteCodeSent}</p>}
+                <Field>
+                  <FieldLabel htmlFor="delete-code">Código de 6 dígitos</FieldLabel>
+                  <Input id="delete-code" inputMode="numeric" maxLength={6} value={deleteCode} onChange={(event) => setDeleteCode(event.target.value)} placeholder="000000" autoComplete="one-time-code" />
+                </Field>
+              </div>
+            ) : (
+              <PasswordField label="Senha" value={deletePassword} onChange={setDeletePassword} placeholder="Digite sua senha" />
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={cancelDelete} disabled={busy === "delete"}>
                 Cancelar

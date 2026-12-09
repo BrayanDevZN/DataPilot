@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from script.backend.exceptions import (
     CacheConnectionError, CacheOperationError, DatabaseConnectionError, DatabaseOperationError, DataToolError,
-    HashError, IngestionError, ResponseError, SenderError, TokenError,
+    GoogleAuthError, GoogleUnavailableError, HashError, IngestionError, ResponseError, SenderError, TokenError,
 )
 from script.backend.logs import logger
 
@@ -17,6 +17,8 @@ ERRORS = [
     (CacheConnectionError, status.HTTP_503_SERVICE_UNAVAILABLE, "Cache unavailable"),
     (HashError, status.HTTP_500_INTERNAL_SERVER_ERROR, "Password could not be processed"),
     (TokenError, status.HTTP_401_UNAUTHORIZED, "Invalid or expired token"),
+    (GoogleAuthError, status.HTTP_401_UNAUTHORIZED, None),
+    (GoogleUnavailableError, status.HTTP_503_SERVICE_UNAVAILABLE, None),
     (ResponseError, status.HTTP_502_BAD_GATEWAY, None),
     (SenderError, status.HTTP_502_BAD_GATEWAY, None),
     (DataToolError, status.HTTP_400_BAD_REQUEST, None),

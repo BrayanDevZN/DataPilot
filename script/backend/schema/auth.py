@@ -1,5 +1,7 @@
 """Schemas for authentication routes."""
 
+from typing import Literal
+
 from pydantic import Field, field_validator
 
 from .common import StrictSchema, normalize_verification_code
@@ -24,6 +26,11 @@ class LoginRequest(StrictSchema):
         if value is None:
             return None
         return normalize_verification_code(value)
+
+
+class GoogleLoginRequest(StrictSchema):
+    credential: str = Field(min_length=20, max_length=4096)  # the ID token Google gives the browser
+    intent: Literal["login", "register"] = "login"  # "register" refuses an email that already has an account
 
 
 class LoginResponse(StrictSchema):

@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import AuthLayout from "@/components/AuthLayout";
 import Button from "@/components/Button";
 import FormMessage from "@/components/FormMessage";
+import GoogleButton from "@/components/GoogleButton";
 import Input from "@/components/Input";
 import PasswordField from "@/components/PasswordField";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -118,6 +119,8 @@ export default function Register() {
           </Button>
         </FieldGroup>
       </form>
+
+      <GoogleButton onError={setError} intent="register" />
     </AuthLayout>
   );
 }

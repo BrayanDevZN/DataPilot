@@ -19,7 +19,7 @@ export type UserChanges = Partial<Pick<User, "name" | "username" | "email" | "ag
 
 export interface CodeSent {
   sent: boolean;
-  type: "create_account" | "change_password" | "auth2";
+  type: "create_account" | "change_password" | "auth2" | "delete_account";
   email: string;
   expires_in: number;
 }
@@ -36,7 +36,12 @@ export const createUser = (data: SignUpData) => post<LoginResponse>("/users/", {
 
 export const updateMe = (changes: UserChanges) => patch<User>("/users/", { json: changes });
 
-export const deleteMe = () => del<{ deleted: boolean; id: number | null }>("/users/");
+/** `code` is the e-mailed code, required for accounts that have no password (made with Google). */
+export const deleteMe = (code?: string) =>
+  del<{ deleted: boolean; id: number | null }>("/users/", code ? { json: { code } } : undefined);
+
+/** Emails the code that confirms deleting the account of the person logged in. */
+export const sendDeleteCode = () => post<CodeSent>("/sender/delete-account");
 
 export const sendCreateCode = (email: string) => post<CodeSent>("/sender/create-account", { json: { email }, auth: false });
 

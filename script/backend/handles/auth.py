@@ -1,14 +1,16 @@
 """Authentication routes for login, token refresh and logout."""
 
 import asyncio
+import re
+import secrets
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from script.backend.exceptions import HashError
-from script.backend.dependencies import AsideDep, CodesDep, HashDep, SessionsDep
+from script.backend.dependencies import AsideDep, CodesDep, GoogleDep, HashDep, SessionsDep
 from script.backend.logs import logger
-from script.backend.schema.module import LoginRequest, LoginResponse, LogoutResponse, RefreshResponse
+from script.backend.schema.module import GoogleLoginRequest, LoginRequest, LoginResponse, LogoutResponse, RefreshResponse
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -52,6 +54,57 @@ async def login(
         response.status_code = status.HTTP_202_ACCEPTED
         return {"authenticated": False, "auth2_required": True, "message": "required auth2"}
 
+    return await sessions.create(response, user)
+
+
+async def _free_username(aside: AsideDep, email: str) -> str:
+    """A username from the email's name part that nobody has yet (3 to 30 letters, digits or underscores)."""
+    base = re.sub(r"[^a-z0-9_]", "", email.split("@")[0].lower())[:24].ljust(3, "0")
+    candidate = base
+    while await aside.get_user_by_username(candidate) is not None:
+        candidate = f"{base}{secrets.randbelow(10_000):04d}"
+    return candidate
+
+
+@router.post("/google", response_model=LoginResponse)
+async def google_login(
+    data: GoogleLoginRequest,
+    response: Response,
+    aside: AsideDep,
+    hash: HashDep,
+    sessions: SessionsDep,
+    google: GoogleDep,
+):
+    """Logs in with a Google ID token. An account with the same email (made with a password or with Google) is reused."""
+    identity = await google.verify(data.credential)
+
+    user = await aside.get_user_by_email(identity.email)
+    if user is not None and data.intent == "register":
+        logger.info("Google sign-up refused: the email already has an account")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This email already has an account")
+    if user is not None:
+        # Google vouches for the email, so this is the same person; two-factor is not asked on top of Google.
+        logger.info("Google login on an existing account")
+        return await sessions.create(response, user)
+
+    logger.info("Creating an account from Google")
+    # The password column is required; this one is random and never shown, so only Google (or a password reset by email) opens it.
+    password = await asyncio.to_thread(hash.hash_password, secrets.token_urlsafe(32))
+    user = await aside.create_user(
+        {
+            "name": identity.name[:200],
+            "username": await _free_username(aside, identity.email),
+            "email": identity.email,
+            "password": password,
+            "role": "user",
+            "status": True,
+            "auth2": False,
+            "password_set": False,
+            "age": 0,  # Google does not tell the age or gender; 0 means "not informed"
+            "gender": "PREFIRO NÃO DIZER",
+            "profile_image": await google.download_photo(identity.picture),
+        }
+    )
     return await sessions.create(response, user)
 
 

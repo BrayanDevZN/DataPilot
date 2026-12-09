@@ -15,7 +15,7 @@ from .agents import (
     DataAgentRequest,
     MultiAnalysisAgentRequest,
 )
-from .auth import LoginRequest, LoginResponse, LogoutResponse, RefreshResponse
+from .auth import GoogleLoginRequest, LoginRequest, LoginResponse, LogoutResponse, RefreshResponse
 from .collaboration_notifications import CollaborationNotificationCreate, CollaborationNotificationUpdate
 from .common import DeleteResponse, ItemList, UpdatedCount
 from .conversations import ConversationCreate, ConversationUpdate
@@ -30,7 +30,7 @@ from .dashboards import DashboardCreate, DashboardUpdate
 from .data_sources import DataSourceUpdate, SQLDataSourceCreate, SQLDataSourceExecute, SQLDataSourceUpdate
 from .messages import MessageCreate, MessageUpdate
 from .sender import ChangePasswordEmailRequest, CreateAccountEmailRequest, SenderResponse
-from .users import PasswordReset, ResetResponse, UserCreate, UserPublic, UserResponse, UserUpdate
+from .users import DeleteAccountRequest, PasswordReset, ResetResponse, UserCreate, UserPublic, UserResponse, UserUpdate
 
 __all__ = [
     "AgentHistoryMessage", "AgentTextResponse", "AnalysisAgentRequest", "ChatAgentRequest",
@@ -38,7 +38,7 @@ __all__ = [
     "DashboardAnalysisResponse", "DashboardGeneralAgentRequest", "DashboardMultiGeneralAgentRequest",
     "DashboardMultiSpecificAgentRequest", "DashboardPlannerAgentRequest", "DashboardSpecificAgentRequest",
     "DataAgentRequest", "MultiAnalysisAgentRequest",
-    "LoginRequest", "LoginResponse", "LogoutResponse", "RefreshResponse",
+    "GoogleLoginRequest", "LoginRequest", "LoginResponse", "LogoutResponse", "RefreshResponse",
     "CollaborationNotificationCreate", "CollaborationNotificationUpdate",
     "DeleteResponse", "ItemList", "UpdatedCount",
     "ConversationCreate", "ConversationUpdate",
@@ -48,5 +48,5 @@ __all__ = [
     "DashboardCreate", "DashboardUpdate", "DataSourceUpdate", "SQLDataSourceCreate", "SQLDataSourceExecute", "SQLDataSourceUpdate",
     "MessageCreate", "MessageUpdate",
     "ChangePasswordEmailRequest", "CreateAccountEmailRequest", "SenderResponse",
-    "PasswordReset", "ResetResponse", "UserCreate", "UserPublic", "UserResponse", "UserUpdate",
+    "DeleteAccountRequest", "PasswordReset", "ResetResponse", "UserCreate", "UserPublic", "UserResponse", "UserUpdate",
 ]

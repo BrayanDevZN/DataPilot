@@ -6,7 +6,7 @@ from script.backend.exceptions import CacheOperationError
 from script.backend.logs import logger
 from script.backend.repository.cache.manage import CacheManager
 
-VALID_TYPES = {"create_account", "change_password", "auth2"}
+VALID_TYPES = {"create_account", "change_password", "auth2", "delete_account"}
 CODE_TTL = 60
 
 

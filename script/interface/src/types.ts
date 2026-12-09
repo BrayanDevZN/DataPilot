@@ -11,6 +11,8 @@ export interface User {
   role: string;
   status: boolean;
   auth2: boolean;
+  /** false for an account made with Google that never chose a password (it uses e-mail codes instead). */
+  password_set: boolean;
   age: number;
   gender: string;
   profile_image: string | null;

@@ -1,3 +1,4 @@
+import { translateApiMessage } from "../utils/apiErrors";
 import { handleExpiredSession } from "../utils/session";
 
 export const API_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -24,13 +25,16 @@ export interface RequestOptions {
   silent?: boolean;
 }
 
-function messageOf(data: unknown, fallback: string): string {
+function messageOf(data: unknown, status: number): string {
+  const fallback = translateApiMessage("", status);
   if (!data || typeof data !== "object") return fallback;
   const detail = (data as { detail?: unknown }).detail;
-  if (typeof detail === "string") return detail;
+  if (typeof detail === "string") return translateApiMessage(detail, status);
   if (Array.isArray(detail)) {
-    const parts = detail.map((item) => (item && typeof item === "object" && "msg" in item ? String(item.msg) : ""));
-    return parts.filter(Boolean).join(", ") || fallback;
+    const parts = detail.map((item) =>
+      item && typeof item === "object" && "msg" in item ? translateApiMessage(String(item.msg), status) : "",
+    );
+    return [...new Set(parts.filter(Boolean))].join(" ") || fallback;
   }
   return fallback;
 }
@@ -83,7 +87,7 @@ export async function request<T>(method: string, path: string, options: RequestO
 
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const message = messageOf(data, "Erro na requisição.");
+    const message = messageOf(data, response.status);
     if (response.status === 401 && auth && !options.silent) handleExpiredSession();
     throw new ApiError(message, response.status);
   }

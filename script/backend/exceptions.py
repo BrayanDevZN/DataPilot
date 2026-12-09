@@ -110,3 +110,19 @@ class IngestionError(Exception):
     def __init__(self, reason: str) -> None:
         self.reason = reason
         super().__init__(reason)
+
+
+class GoogleAuthError(Exception):
+    """Raised when a Google sign-in is refused (bad token, wrong app, unverified email); the message is safe to show."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
+class GoogleUnavailableError(Exception):
+    """Raised when Google cannot be reached or Google sign-in is not set up; the message is safe to show."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)

@@ -21,6 +21,6 @@ class ChangePasswordEmailRequest(SenderBaseRequest):
 
 class SenderResponse(StrictSchema):
     sent: bool
-    type: Literal["create_account", "change_password", "auth2"]
+    type: Literal["create_account", "change_password", "auth2", "delete_account"]
     email: EmailStr
     expires_in: int

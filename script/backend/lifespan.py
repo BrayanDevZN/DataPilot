@@ -6,6 +6,7 @@ from .auth.module import Jwt, Hash
 from .repository.manage import DatabaseManager
 from .agents.manage import AgentManager
 from .sender.module import Sender
+from .oauth.module import GoogleOAuth
 from .session import SessionManager
 from fastapi import FastAPI
 
@@ -20,7 +21,7 @@ async def lifespan(app: FastAPI):
     settings = Settings()
     OPTIONALS = ["JWT_SECRET","BASE_URL", "API_KEY", "MODEL", "TEMPERATURE",
                  "URL_DB", "REDIS_HOST", "REDIS_PORT", "REDIS_PASSWORD",
-                 "COOKIE_SECURE", "COOKIE_SAMESITE"]
+                 "COOKIE_SECURE", "COOKIE_SAMESITE", "GOOGLE_CLIENT_ID"]
 
     REQUIREDS = ["ORIGIN", "RATE_LIMIT", "GLOBAL_RATE_LIMIT", "SENDER_USER", "SENDER_PASSWORD"]
     
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
 
     app.state.jwt = Jwt(sing=settings.optionals["JWT_SECRET"])
     app.state.hash = Hash()
+    app.state.google = GoogleOAuth(client_id=optionals["GOOGLE_CLIENT_ID"])
     app.state.agent = AgentManager(base_url=optionals["BASE_URL"], api_key=optionals["API_KEY"], 
                                    model=optionals["MODEL"])
 

@@ -27,6 +27,9 @@ class Sender:
     async def change_password(self, email: str, code: str) -> None:
         await self._send(email, code, "change_password", "Código de verificação para alterar senha")
 
+    async def delete_account(self, email: str, code: str) -> None:
+        await self._send(email, code, "delete_account", "Código de verificação para excluir conta")
+
     async def auth2(self, email: str, code: str) -> None:
         await self._send(email, code, "auth2", "Código de autenticação em duas etapas")
 

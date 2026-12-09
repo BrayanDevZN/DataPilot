@@ -11,6 +11,7 @@ from script.backend.exceptions import TokenExpiredError, TokenInvalidError
 from script.backend.codes import VerificationCodes
 from script.backend.session import ACCESS_COOKIE, SessionManager
 from script.backend.logs import logger
+from script.backend.oauth.module import GoogleOAuth
 from script.backend.repository.aside.manage import Aside
 from script.backend.repository.cache.manage import CacheManager
 from script.backend.repository.manage import DatabaseManager
@@ -51,6 +52,10 @@ def get_sender(request: Request) -> Sender:
     return request.app.state.sender
 
 
+def get_google(request: Request) -> GoogleOAuth:
+    return request.app.state.google
+
+
 def get_codes(cache: Annotated[CacheManager, Depends(get_cache)]) -> VerificationCodes:
     return VerificationCodes(cache)
 
@@ -63,6 +68,7 @@ HashDep = Annotated[Hash, Depends(get_hash)]
 SessionsDep = Annotated[SessionManager, Depends(get_sessions)]
 CodesDep = Annotated[VerificationCodes, Depends(get_codes)]
 SenderDep = Annotated[Sender, Depends(get_sender)]
+GoogleDep = Annotated[GoogleOAuth, Depends(get_google)]
 
 
 def _unauthorized(detail: str) -> HTTPException:

@@ -103,6 +103,15 @@ class PasswordReset(StrictSchema):
         return normalize_verification_code(value)
 
 
+class DeleteAccountRequest(StrictSchema):
+    code: str | None = Field(default=None, min_length=6, max_length=6)  # emailed by POST /sender/delete-account
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def code_rules(cls, value) -> str | None:
+        return None if value is None else normalize_verification_code(value)
+
+
 class ResetResponse(StrictSchema):
     reset: bool = True
 
@@ -125,6 +134,7 @@ class UserResponse(StrictSchema):
     role: str
     status: bool
     auth2: bool
+    password_set: bool = True  # False for an account made with Google that never chose a password
     age: int
     gender: str
     profile_image: str | None = None

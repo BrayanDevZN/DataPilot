@@ -5,7 +5,7 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from script.backend.dependencies import AsideDep, CodesDep, CurrentUser, HashDep, SessionsDep
-from script.backend.schema.module import DeleteResponse, LoginResponse, PasswordReset, ResetResponse, UserPublic, UserCreate, UserResponse, UserUpdate
+from script.backend.schema.module import DeleteAccountRequest, DeleteResponse, LoginResponse, PasswordReset, ResetResponse, UserPublic, UserCreate, UserResponse, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -51,7 +51,7 @@ async def reset_password(data: PasswordReset, aside: AsideDep, hash: HashDep, co
     if user is None or not await codes.consume("change_password", email, data.code):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired verification code")
     password = await asyncio.to_thread(hash.hash_password, data.password)
-    await aside.update_user(user["user_id"], {"password": password})
+    await aside.update_user(user["user_id"], {"password": password, "password_set": True})
     return {"reset": True}
 
 
@@ -83,6 +83,11 @@ async def update_me(data: UserUpdate, current_user: CurrentUser, aside: AsideDep
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"{field.capitalize()} already registered")
 
     if "password" in payload:
+        if not current_user.get("password_set", True):
+            # Nobody knows this account's password, so a session alone must not be enough to choose one.
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Use the email code to create a password"
+            )
         payload["password"] = await asyncio.to_thread(hash.hash_password, payload["password"])
 
     user = await aside.update_user(current_user["user_id"], payload)
@@ -92,6 +97,15 @@ async def update_me(data: UserUpdate, current_user: CurrentUser, aside: AsideDep
 
 
 @router.delete("/", status_code=status.HTTP_202_ACCEPTED, response_model=DeleteResponse)
-async def delete_me(current_user: CurrentUser, aside: AsideDep):
+async def delete_me(
+    current_user: CurrentUser, aside: AsideDep, codes: CodesDep, data: DeleteAccountRequest | None = None
+):
+    if not current_user.get("password_set", True):
+        # No password to confirm with: the code emailed by POST /sender/delete-account is the confirmation.
+        code = data.code if data else None
+        if code is None or not await codes.consume("delete_account", current_user["email"], code):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired verification code"
+            )
     deleted = await aside.delete_user(current_user["user_id"])
     return {"deleted": deleted, "id": current_user["user_id"] if deleted else None}
